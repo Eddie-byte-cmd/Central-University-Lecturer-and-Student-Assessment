@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Local secrets - never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Firebase CLI local state
+.firebase/
+*-debug.log
+*.log
+
+# Emulator data persisted across restarts (local test accounts only)
+emulator-data/
+
+# Local share/export artifacts
+.trae-html-share-packages/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db

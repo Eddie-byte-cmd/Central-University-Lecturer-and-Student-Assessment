@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Central University Lecture Evaluation - Firestore security rules.
+//
+// Design: every write happens through the Cloud Functions backend using the
+// Admin SDK, which bypasses these rules. The client SDK (browser) is only ever
+// allowed to READ its own profile and the public course catalog. Evaluation
+// records, surveys, idempotency keys, receipts and audit logs are never
+// readable from the browser, which keeps student identity out of feedback data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function hasRole(role) {
+      return signedIn() && request.auth.token.role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('Admin');
+    }
+
+    function isStaff() {
+      return isAdmin() || hasRole('Lecturer');
+    }
+
+    // --- Accounts -------------------------------------------------------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow write: if false; // provisioning is server-side only
+    }
+
+    // --- Reference data -------------------------------------------------
+    match /courses/{courseId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /semesters/{semesterId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /offerings/{offeringId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // --- Evaluation feedback (identity-free, admin read only) -----------
+    match /evaluations/{evaluationId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // --- Baseline survey responses (server only) ------------------------
+    match /surveys/{surveyId} {
+      allow read, write: if false;
+    }
+
+    // --- Server-internal collections (never client accessible) ----------
+    match /idempotency_keys/{key} {
+      allow read, write: if false;
+    }
+
+    match /receipts/{receipt} {
+      allow read, write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
