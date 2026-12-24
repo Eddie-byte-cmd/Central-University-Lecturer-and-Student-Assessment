@@ -1,0 +1,275 @@
+"use strict";
+
+/**
+ * Account lifecycle endpoints.
+ *
+ *   POST /api/auth/register        - self-service Student/Lecturer provisioning
+ *   POST /api/auth/login           - REST sign-in helper (needs WEB_API_KEY)
+ *   POST /api/auth/refresh         - exchange a refreshToken for a fresh idToken
+ *   POST /api/auth/forgot-password - email a secure password-reset link
+ *   GET  /api/auth/me              - current profile
+ *
+ * Admin accounts can be provisioned by the seed script (see functions/scripts/seed.js)
+ * or self-registered; emails listed in ADMIN_EMAILS are always granted the Admin
+ * role regardless of the role they requested.
+ */
+
+const express = require("express");
+const { FieldValue } = require("firebase-admin/firestore");
+const { auth, db } = require("../firebase");
+const { ApiError } = require("../middleware/errors");
+const { requireAuth } = require("../middleware/auth");
+const { validateRegistration, validateLogin, validateForgotPassword } = require("../services/validation");
+const { sendSignInNotification, sendPasswordResetEmail } = require("../services/emailService");
+const {
+  SCHOOL_EMAIL_DOMAIN,
+  SCHOOL_NAME,
+  DEPARTMENTS,
+  ROLES,
+  WEB_API_KEY,
+  AUTH_EMULATOR,
+  IDENTITY_TOOLKIT_ORIGIN,
+  SECURE_TOKEN_ORIGIN,
+  ADMIN_EMAILS
+} = require("../config");
+
+const router = express.Router();
+
+// The Auth emulator accepts any non-empty key; production needs the real one.
+const REST_API_KEY = WEB_API_KEY || "demo-api-key";
+
+function assertSchoolEmail(email) {
+  if (!email.toLowerCase().endsWith(`@${SCHOOL_EMAIL_DOMAIN}`)) {
+    throw ApiError.validation("A Central University email address is required.", [
+      { field: "email", code: "INVALID_DOMAIN", message: `Email must end with @${SCHOOL_EMAIL_DOMAIN}.` }
+    ]);
+  }
+}
+
+function deriveName(email) {
+  const prefix = email.split("@")[0] || "";
+  const name = prefix
+    .split(/[._-]/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ")
+    .trim();
+  return name || "Central University User";
+}
+
+router.post("/api/auth/register", async (req, res, next) => {
+  try {
+    const parsed = validateRegistration(req.body);
+    if (!parsed.ok) throw ApiError.validation("Registration payload failed validation.", parsed.errors);
+
+    const { email, password, name, role, department, school } = parsed.value;
+    const normalisedEmail = email.toLowerCase();
+    assertSchoolEmail(normalisedEmail);
+
+    if (role === ROLES.STUDENT && !DEPARTMENTS.includes(department)) {
+      throw ApiError.validation("A valid department is required for students.", [
+        { field: "department", code: "INVALID_DEPARTMENT", message: `Choose one of: ${DEPARTMENTS.join(", ")}.` }
+      ]);
+    }
+
+    const isAdminEmail = ADMIN_EMAILS.map((value) => value.toLowerCase()).includes(normalisedEmail);
+
+    const profile = {
+      uid: "",
+      email: normalisedEmail,
+      name: name || deriveName(normalisedEmail),
+      role: isAdminEmail ? ROLES.ADMIN : role,
+      department: role === ROLES.STUDENT ? department : "",
+      school: school || SCHOOL_NAME,
+      disabled: false
+    };
+
+    let userRecord;
+    try {
+      userRecord = await auth.createUser({
+        email: normalisedEmail,
+        password,
+        displayName: profile.name,
+        emailVerified: false
+      });
+    } catch (error) {
+      if (error.code === "auth/email-already-exists") {
+        throw new ApiError(409, "EMAIL_IN_USE", "An account with this email already exists.", [
+          { field: "email", code: "EMAIL_IN_USE" }
+        ]);
+      }
+      throw error;
+    }
+
+    try {
+      await auth.setCustomUserClaims(userRecord.uid, { role: profile.role, department: profile.department });
+      await db
+        .collection("users")
+        .doc(userRecord.uid)
+        .set({ ...profile, uid: userRecord.uid, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+    } catch (error) {
+      // Roll back the auth user so a half-provisioned account cannot exist.
+      await auth.deleteUser(userRecord.uid).catch(() => {});
+      throw error;
+    }
+
+    res.status(201).json({
+      uid: userRecord.uid,
+      email: profile.email,
+      role: profile.role,
+      department: profile.department
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/api/auth/login", async (req, res, next) => {
+  try {
+    const parsed = validateLogin(req.body);
+    if (!parsed.ok) throw ApiError.validation("Login payload failed validation.", parsed.errors);
+
+    const normalisedEmail = parsed.value.email.toLowerCase();
+    assertSchoolEmail(normalisedEmail);
+
+    if (!WEB_API_KEY && !AUTH_EMULATOR) {
+      throw new ApiError(
+        501,
+        "LOGIN_UNAVAILABLE",
+        "REST login is not configured. Set WEB_API_KEY, or sign in with the Firebase Auth client SDK."
+      );
+    }
+
+    const response = await fetch(
+      `${IDENTITY_TOOLKIT_ORIGIN}/v1/accounts:signInWithPassword?key=${REST_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalisedEmail, password: parsed.value.password, returnSecureToken: true })
+      }
+    );
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw ApiError.unauthenticated(data && data.error && data.error.message ? data.error.message : "Invalid email or password.");
+    }
+
+    // Resolve the role so the client can route the session. Claims are the
+    // source of truth for every account type.
+    let role = ROLES.STUDENT;
+    let name = null;
+    try {
+      const record = await auth.getUser(data.localId);
+      const claims = record.customClaims || {};
+      if (claims.role) role = claims.role;
+      name = record.displayName || null;
+    } catch (error) {
+      console.error("Could not load sign-in profile:", error && error.message ? error.message : error);
+    }
+
+    // Notify every account type; a new account is automatically signed in by
+    // the client immediately after registration, so that flow sends one email.
+    await sendSignInNotification({ to: normalisedEmail, name });
+
+    res.status(200).json({
+      idToken: data.idToken,
+      refreshToken: data.refreshToken,
+      expiresIn: Number(data.expiresIn) || null,
+      localId: data.localId,
+      email: data.email,
+      role,
+      name
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/api/auth/refresh", async (req, res, next) => {
+  try {
+    const refreshToken = String((req.body && req.body.refreshToken) || "").trim();
+    if (!refreshToken) {
+      throw ApiError.validation("A refreshToken is required.", [
+        { field: "refreshToken", code: "REQUIRED", message: "Provide the refreshToken returned by /api/auth/login." }
+      ]);
+    }
+    if (!WEB_API_KEY && !AUTH_EMULATOR) {
+      throw new ApiError(501, "REFRESH_UNAVAILABLE", "Token refresh is not configured. Set WEB_API_KEY.");
+    }
+
+    const response = await fetch(`${SECURE_TOKEN_ORIGIN}/v1/token?key=${REST_API_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken })
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw ApiError.unauthenticated(data && data.error && data.error.message ? data.error.message : "Your session has expired. Please sign in again.");
+    }
+
+    res.status(200).json({
+      idToken: data.id_token,
+      refreshToken: data.refresh_token,
+      expiresIn: Number(data.expires_in) || null,
+      localId: data.user_id
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Emails a secure password-reset link. The response is deliberately identical
+// whether or not the address belongs to an account so callers cannot use this
+// endpoint to discover who is registered.
+router.post("/api/auth/forgot-password", async (req, res, next) => {
+  try {
+    const parsed = validateForgotPassword(req.body);
+    if (!parsed.ok) throw ApiError.validation("Password reset request failed validation.", parsed.errors);
+
+    const normalisedEmail = parsed.value.email.toLowerCase();
+    assertSchoolEmail(normalisedEmail);
+
+    let link = null;
+    let name = null;
+    try {
+      const record = await auth.getUserByEmail(normalisedEmail);
+      name = record.displayName || null;
+      link = await auth.generatePasswordResetLink(normalisedEmail);
+    } catch (error) {
+      // An unknown address is not an error here; fall through to the generic reply.
+      if (error.code !== "auth/user-not-found") throw error;
+    }
+
+    let delivered = { sent: false, reason: "no-account" };
+    if (link) delivered = await sendPasswordResetEmail({ to: normalisedEmail, name, link });
+
+    res.status(200).json({
+      message: "If that email belongs to an account, a password reset link has been sent.",
+      // Exposed only under the local Auth emulator so the reset flow is testable.
+      resetLink: AUTH_EMULATOR && link ? link : undefined,
+      emailed: delivered.sent
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/api/auth/me", requireAuth, async (req, res, next) => {
+  try {
+    const snapshot = await db.collection("users").doc(req.user.uid).get();
+    const profile = snapshot.exists ? snapshot.data() : {};
+    res.status(200).json({
+      uid: req.user.uid,
+      email: req.user.email,
+      role: req.user.role,
+      department: req.user.department || "",
+      name: profile.name || null,
+      school: profile.school || SCHOOL_NAME
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+module.exports = router;

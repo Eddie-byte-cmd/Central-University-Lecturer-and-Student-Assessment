@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#c81e2b">
+    <meta name="description" content="Central University lecture evaluations for students, lecturers and faculty officers.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./Images/PROJECT-LOGO.png" type="image/png">
+    <link rel="apple-touch-icon" href="./Images/PROJECT-LOGO.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css?v=39">
+    <title>Central University · Lecture Evaluation</title>
+  </head>
+  <body>
+    <div class="splash" id="splash" aria-label="Loading Central University">
+      <img class="splash-logo" src="./Images/PROJECT-LOGO.png" alt="Central University">
+      <span class="eyebrow">CENTRAL UNIVERSITY</span>
+      <div class="splash-line"></div>
+    </div>
+    <div class="app-shell" id="app" hidden>
+      <aside class="sidebar glass">
+        <a class="brand" href="#" aria-label="Central University home">
+          <img class="brand-logo" src="./Images/PROJECT-LOGO.png" alt="">
+        </a>
+        <div class="nav-caption">WORKSPACE</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <button class="nav-item active" data-view="student">Student portal</button>
+        </nav>
+        <div class="nav-caption resources-caption">RESOURCES</div>
+        <button class="nav-item" data-view="survey">Baseline survey</button>
+        <button class="nav-item" data-action="student-sign-in">Switch account</button>
+        <div class="sidebar-footer">
+          <div class="privacy-note"><div><strong>Your voice is anonymous</strong><small>Identity never appears with feedback.</small></div></div>
+          <div class="profile-chip"><span class="avatar">AM</span><span><strong id="user-name">Ama Mensah</strong><small id="user-role">Information Technology</small></span><button class="more-button" data-action="sign-out" aria-label="Sign out" title="Sign out">Sign out</button></div>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <button class="mobile-brand" data-view="student"><img class="mobile-brand-logo" src="./Images/PROJECT-LOGO.png" alt=""><strong>Central University</strong></button>
+          <label class="mobile-portal-select"><span class="sr-only">Choose portal</span><select id="mobile-view-select"><option value="student">Student portal</option><option value="survey">Baseline survey</option><option value="student-sign-in">Student sign in</option></select></label>
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="page-crumb">Student portal</strong></div>
+          <div class="top-actions">
+            <span class="sync-pill" id="network-status"><i></i><span>Online</span></span>
+            <span class="avatar top-avatar">AM</span>
+          </div>
+        </header>
+        <div class="content" id="view-content"></div>
+      </main>
+      <div class="toast-region" id="toast-region" aria-live="polite"></div>
+      <div id="modal-root"></div>
+    </div>
+    <script>
+      // Resolve the backend origin: explicit override wins; otherwise use the
+      // local emulator while developing on localhost, and the deployed origin
+      // everywhere else. The Firebase Functions emulator serves the `api`
+      // function at /<projectId>/<region>/api.
+      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (
+        (location.hostname === "localhost" || location.hostname === "127.0.0.1")
+          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
+          : "https://cu-lsa-evaluation.web.app"
+      );
+    </script>
+    <script type="module" src="./app.js?v=33"></script>
+  </body>
+</html>

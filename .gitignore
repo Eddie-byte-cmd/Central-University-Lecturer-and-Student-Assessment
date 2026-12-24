@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Local secrets - never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Firebase CLI / emulator local state
+.firebase/
+*-debug.log
+firebase-debug.log
+firestore-debug.log
+emulator-data/
+.fbtmp/
+
+# Cloud Functions build output
+backend/functions/lib/
+
+# Generated preview/share bundles
+.trae-html-share-packages/
+
+# Editor and OS files
+.vscode/
+.DS_Store
+Thumbs.db

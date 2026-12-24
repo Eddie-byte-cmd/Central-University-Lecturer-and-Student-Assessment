@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Central University · Evaluation API</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body { font-family: system-ui, -apple-system, Segoe UI, sans-serif; margin: 0; padding: 3rem 1.5rem; line-height: 1.6; }
+      main { max-width: 42rem; margin: 0 auto; }
+      code { background: rgba(127,127,127,.15); padding: .15rem .35rem; border-radius: 4px; }
+      h1 { font-size: 1.5rem; }
+      ul { padding-left: 1.1rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Central University · Lecture Evaluation API</h1>
+      <p>This host serves the Firebase backend for the frozen PWA. The application shell is hosted separately.</p>
+      <p>To point the PWA at this backend, set <code>globalThis.CU_API_BASE_URL</code> to this origin before <code>app.js</code> loads.</p>
+      <ul>
+        <li><code>GET /api/health</code> — service status</li>
+        <li><code>POST /evaluations</code> — evaluation submission (frozen client contract)</li>
+        <li><code>POST /api/auth/register</code>, <code>POST /api/auth/login</code>, <code>GET /api/auth/me</code></li>
+        <li><code>GET /api/courses</code> — course catalog</li>
+        <li><code>POST /api/surveys</code> — baseline survey response</li>
+        <li><code>GET /api/analytics/summary</code>, <code>/reviews</code>, <code>/history</code> — admin analytics</li>
+      </ul>
+    </main>
+  </body>
+</html>
