@@ -26,4 +26,17 @@ At launch, users choose Student or Lecturer access. The selected account role de
 
 When publishing a release, increment the service worker cache name in `sw.js` so installed clients replace cached assets.
 
+## Deploy to Firebase Hosting
+
+The hosted app shell is mirrored from the repository root into `backend/public/` by `backend/sync-public.js`, which runs automatically before every deploy and `emulators:start` (the `predeploy` hook in `backend/firebase.json`). Edit the root files, never the copies in `backend/public/`.
+
+From `backend/`:
+
+```powershell
+npx --yes firebase-tools@latest login
+npx --yes firebase-tools@latest deploy --only hosting,functions
+```
+
+`backend/functions/.env` is git-ignored, so recreate it from `backend/functions/.env.example` before an authenticated deploy; the CLI ships it with the function config.
+
 Authentication and authorization are demo-only. Production deployment needs a trusted identity provider, an authenticated API, server-side authorization, durable server storage, and a reviewed privacy/retention policy. The client never puts student identity into an evaluation record; the duplicate receipt and random salt are kept in the local IndexedDB ledger.
