@@ -17,6 +17,9 @@ emulator-data/
 # Local share/export artifacts
 .trae-html-share-packages/
 
+# Local GitHub CLI config (used when the sandbox blocks ~/AppData)
+.gh/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db
