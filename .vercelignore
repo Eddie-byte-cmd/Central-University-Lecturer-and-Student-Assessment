@@ -1,6 +1,10 @@
-# Exclude the backend (its own Vercel project), docs and tooling from the
-# frontend deployment so the static site only ships the PWA shell.
-backend/
+# Files excluded from the frontend deployment so the static site only ships
+# the PWA shell.
+#
+# NOTE: do NOT add `backend/` here. This file lives at the repository root and
+# Vercel also applies it to the `cu-lsa-api` project (Root Directory: backend)
+# *before* the Root Directory is applied, which would strip the API's own files
+# and produce an empty deployment (every route 404s).
 docs/
 node_modules/
 .vercel/
