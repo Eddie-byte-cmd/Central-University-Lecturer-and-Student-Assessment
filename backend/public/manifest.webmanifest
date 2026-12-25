@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Central University Lecture Evaluation",
+  "short_name": "CU Evaluate",
+  "description": "Anonymous, offline-ready lecture evaluations for Central University.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#c81e2b",
+  "background_color": "#f6f7f9",
+  "icons": [
+    { "src": "./Images/PROJECT-LOGO.png", "sizes": "1080x1080", "type": "image/png", "purpose": "any" }
+  ]
+}
