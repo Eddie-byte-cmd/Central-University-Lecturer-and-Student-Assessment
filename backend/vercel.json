@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm install --prefix functions",
   "rewrites": [
-    { "source": "/evaluations", "destination": "/api/evaluations" }
+    { "source": "/api/(.*)", "destination": "/api" },
+    { "source": "/evaluations", "destination": "/api" }
   ],
   "headers": [
     {
@@ -15,6 +15,6 @@
     }
   ],
   "functions": {
-    "api/[...path].js": { "maxDuration": 30, "memory": 1024 }
+    "api/index.js": { "maxDuration": 30 }
   }
 }
