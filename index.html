@@ -53,15 +53,25 @@
       <div id="modal-root"></div>
     </div>
     <script>
-      // Resolve the backend origin: an explicit override wins; Firebase Hosting
-      // domains use the deployed API; every other origin (localhost, LAN, the
-      // file system) uses the local emulator, which serves the `api` function
-      // at /<projectId>/<region>/api.
-      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (
-        /(^|\.)(web\.app|firebaseapp\.com)$/i.test(location.hostname)
-          ? "https://cu-lsa-evaluation.web.app"
-          : "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
-      );
+      // Resolve the backend origin: an explicit override wins; local hosts
+      // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
+      // Emulator Suite, which serves the `api` function at
+      // /<projectId>/<region>/api. Every deployed host serves the API from its
+      // own origin, so the Vercel Serverless Function (mounted at /api/**, with
+      // /evaluations rewritten there) shares the domain with the static shell.
+      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (function () {
+        var host = location.hostname;
+        var isLocal =
+          !host ||
+          /^(localhost|127\.0\.0\.1)$/i.test(host) ||
+          /\.local$/i.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+        return isLocal
+          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
+          : location.origin;
+      })();
     </script>
     <script type="module" src="./app.js?v=33"></script>
   </body>

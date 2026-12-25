@@ -38,6 +38,11 @@ app.use(optionalAuth);
 
 app.use(healthRouter);
 app.use(evaluationsRouter);
+// The frozen client posts to `${CU_API_BASE_URL}/evaluations`. When the API runs
+// as a Vercel Serverless Function every request enters through /api/**, so
+// vercel.json rewrites /evaluations to /api/evaluations and the router is
+// mounted at both base paths.
+app.use("/api", evaluationsRouter);
 app.use(authRouter);
 app.use(coursesRouter);
 app.use(surveysRouter);
