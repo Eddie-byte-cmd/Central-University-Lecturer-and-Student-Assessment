@@ -170,6 +170,19 @@ export function getCourses(params = {}) {
   return request(`/api/courses${buildQuery({ department: params.department, level: params.level })}`);
 }
 
+// Catalog writes are administrator-only; the server rejects other roles.
+export function createCourse(course) {
+  return request("/api/courses", { method: "POST", body: course });
+}
+
+export function updateCourse(courseId, patch) {
+  return request(`/api/courses/${encodeURIComponent(courseId)}`, { method: "PATCH", body: patch });
+}
+
+export function deleteCourse(courseId) {
+  return request(`/api/courses/${encodeURIComponent(courseId)}`, { method: "DELETE" });
+}
+
 export function submitSurvey(survey) {
   return request("/api/surveys", { method: "POST", body: survey });
 }

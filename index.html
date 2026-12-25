@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="./styles.css?v=39">
+    <link rel="stylesheet" href="./styles.css?v=43">
     <title>Central University · Lecture Evaluation</title>
   </head>
   <body>
@@ -53,14 +53,14 @@
       <div id="modal-root"></div>
     </div>
     <script>
-      // Resolve the backend origin: explicit override wins; otherwise use the
-      // local emulator while developing on localhost, and the deployed origin
-      // everywhere else. The Firebase Functions emulator serves the `api`
-      // function at /<projectId>/<region>/api.
+      // Resolve the backend origin: an explicit override wins; Firebase Hosting
+      // domains use the deployed API; every other origin (localhost, LAN, the
+      // file system) uses the local emulator, which serves the `api` function
+      // at /<projectId>/<region>/api.
       globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (
-        (location.hostname === "localhost" || location.hostname === "127.0.0.1")
-          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
-          : "https://cu-lsa-evaluation.web.app"
+        /(^|\.)(web\.app|firebaseapp\.com)$/i.test(location.hostname)
+          ? "https://cu-lsa-evaluation.web.app"
+          : "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
       );
     </script>
     <script type="module" src="./app.js?v=33"></script>

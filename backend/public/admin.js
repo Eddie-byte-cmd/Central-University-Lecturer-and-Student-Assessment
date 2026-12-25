@@ -1,6 +1,6 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
-import { hasBackend, getToken, clearSession, me } from "../../api.js";
+import { hasBackend, getToken, clearSession, me, createCourse, updateCourse, deleteCourse } from "../../api.js";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -329,6 +329,59 @@ function saveCatalog() { adminStore.write(ADMIN_KEYS.courses, courses); }
 function saveAccounts() { adminStore.write(ADMIN_KEYS.accounts, state.accounts); }
 function saveModeration() { adminStore.write(ADMIN_KEYS.moderation, state.moderation); }
 
+// --- Catalog sync (mirror edits into the shared backend catalog) -----------
+// Level 100 is the first year of study, 400 the final year.
+const YEARS = [100, 200, 300, 400];
+const DEPARTMENTS = ["Computer Science", "Information Technology", "Civil Engineering"];
+
+function courseFields(course) {
+  return {
+    id: course.id,
+    code: course.code,
+    name: course.name,
+    lecturer: course.lecturer,
+    department: course.department,
+    level: Number(course.level),
+    room: course.room || "",
+    time: course.time || ""
+  };
+}
+
+// The portal always updates its local copy first; when it is connected to the
+// API the change is also written to the shared catalog so the student and
+// lecturer portals pick it up.
+async function syncCatalog(action, course) {
+  if (!hasBackend() || !getToken()) return;
+  try {
+    if (action === "create") await createCourse(courseFields(course));
+    else if (action === "update") await updateCourse(course.id, courseFields(course));
+    else if (action === "delete") await deleteCourse(course.id);
+  } catch (error) {
+    if (error && error.status === 403) toast("Only administrators can change the shared catalog.", "error");
+    else console.warn("Catalog change saved on this device but not on the server.", error);
+  }
+}
+
+// Moves a course to another year of study and mirrors the change to the catalog.
+function changeCourseYear(course, level) {
+  if (!course || !YEARS.includes(level) || Number(course.level) === level) return;
+  course.level = level;
+  saveCatalog();
+  refresh();
+  toast(`${course.code} moved to Year ${level / 100}.`);
+  syncCatalog("update", course);
+}
+
+// Moves a course to another department and mirrors the change to the catalog.
+function changeCourseDepartment(course, department) {
+  if (!course || !department || course.department === department) return;
+  course.department = department;
+  saveCatalog();
+  refresh();
+  toast(`${course.code} moved to ${department}.`);
+  syncCatalog("update", course);
+}
+
 function adminAnalytics() {
   const currentReviews = semesterReviews();
   const rated = currentReviews.filter(review => Number(review.rating) > 0);
@@ -360,8 +413,8 @@ function adminCourses() {
     (level === "all" || String(course.level) === level) &&
     `${course.code} ${course.name} ${course.lecturer} ${course.department}`.toLowerCase().includes(query)
   );
-  return `<div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-course-search" placeholder="Search courses or lecturers..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-course-level"><option value="all">All levels</option>${[100, 200, 300, 400].map(value => `<option value="${value}" ${level === String(value) ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${courses.length} courses</span></div>
-    <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table><thead><tr><th>CODE</th><th>COURSE</th><th>LECTURER</th><th>DEPARTMENT</th><th>LEVEL</th><th>SCHEDULE</th><th></th></tr></thead><tbody>${rows.map(course => `<tr><td><strong>${safe(course.code)}</strong></td><td>${safe(course.name)}<small>${safe(course.room || "")}</small></td><td>${safe(course.lecturer)}</td><td>${safe(course.department || "—")}</td><td><span class="level-chip">L${course.level}</span></td><td>${safe(course.time || "—")}</td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-course" data-id="${course.id}" aria-label="Edit ${safe(course.code)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-course" data-id="${course.id}" aria-label="Delete ${safe(course.code)}" title="Delete">×</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty-state">No courses match your filters.</td></tr>`}</tbody></table></div></section>`;
+  return `<div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-course-search" placeholder="Search courses or lecturers..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-course-level"><option value="all">All levels</option>${YEARS.map(value => `<option value="${value}" ${level === String(value) ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${courses.length} courses</span></div>
+    <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table><thead><tr><th>CODE</th><th>COURSE</th><th>LECTURER</th><th>DEPARTMENT</th><th>LEVEL</th><th>SCHEDULE</th><th></th></tr></thead><tbody>${rows.map(course => `<tr><td><strong>${safe(course.code)}</strong></td><td>${safe(course.name)}<small>${safe(course.room || "")}</small></td><td>${safe(course.lecturer)}</td><td><select class="catalog-select" data-action="admin-course-department" data-id="${course.id}" aria-label="Department for ${safe(course.code)}">${DEPARTMENTS.map(value => `<option value="${safe(value)}" ${course.department === value ? "selected" : ""}>${safe(value)}</option>`).join("")}</select></td><td><select class="catalog-select" data-action="admin-course-level" data-id="${course.id}" aria-label="Level for ${safe(course.code)}">${YEARS.map(value => `<option value="${value}" ${Number(course.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></td><td>${safe(course.time || "—")}</td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-course" data-id="${course.id}" aria-label="Edit ${safe(course.code)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-course" data-id="${course.id}" aria-label="Delete ${safe(course.code)}" title="Delete">×</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty-state">No courses match your filters.</td></tr>`}</tbody></table></div></section>`;
 }
 
 function adminReviews() {
@@ -425,12 +478,19 @@ function courseFormModal(course) {
       time: String(data.get("time")).trim()
     };
     if (!payload.code || !payload.name || !payload.lecturer) { toast("Course code, name and lecturer are required.", "error"); return; }
-    if (editing) Object.assign(course, payload);
-    else courses.push({ id: slug(payload.code) || `course-${Date.now()}`, initials: initials(payload.lecturer), faculty: "School of Engineering and Technology", rating: 0, reviews: 0, color: "mint", status: "Needs your voice", ...payload });
+    let saved;
+    if (editing) {
+      Object.assign(course, payload);
+      saved = course;
+    } else {
+      saved = { id: slug(payload.code) || `course-${Date.now()}`, initials: initials(payload.lecturer), faculty: "School of Engineering and Technology", rating: 0, reviews: 0, color: "mint", status: "Needs your voice", ...payload };
+      courses.push(saved);
+    }
     saveCatalog();
     closeModal();
     toast(editing ? "Course updated." : "Course added to the catalog.");
     refresh();
+    syncCatalog(editing ? "update" : "create", saved);
   });
 }
 
@@ -554,7 +614,7 @@ document.addEventListener("click", event => {
   else if (action === "admin-edit-course") courseFormModal(courses.find(course => course.id === id));
   else if (action === "admin-delete-course") {
     const course = courses.find(item => item.id === id);
-    if (course && window.confirm(`Remove ${course.code} from the catalog?`)) { courses.splice(courses.indexOf(course), 1); saveCatalog(); toast(`${course.code} removed from the catalog.`); refresh(); }
+    if (course && window.confirm(`Remove ${course.code} from the catalog?`)) { courses.splice(courses.indexOf(course), 1); saveCatalog(); toast(`${course.code} removed from the catalog.`); refresh(); syncCatalog("delete", course); }
   }
   else if (action === "admin-add-user") userFormModal(null);
   else if (action === "admin-edit-user") userFormModal(state.accounts.find(account => account.id === id));
@@ -600,6 +660,14 @@ document.addEventListener("input", event => {
 
 document.addEventListener("change", event => {
   const id = event.target.id;
+  if (event.target.dataset.action === "admin-course-level") {
+    changeCourseYear(courses.find(course => course.id === event.target.dataset.id), Number(event.target.value));
+    return;
+  }
+  if (event.target.dataset.action === "admin-course-department") {
+    changeCourseDepartment(courses.find(course => course.id === event.target.dataset.id), event.target.value);
+    return;
+  }
   if (id === "admin-tab-select") { setTab(event.target.value); return; }
   if (event.target.classList.contains("admin-search")) return;
   if (id === "semester-select") { state.selectedSemester = event.target.value; refresh(); toast(`Showing ${event.target.value} semester summary.`); return; }

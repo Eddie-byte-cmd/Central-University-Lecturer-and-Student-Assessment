@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@400;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../styles.css?v=39">
+    <link rel="stylesheet" href="../../styles.css?v=43">
     <title>Central University · Faculty Admin</title>
   </head>
   <body>
@@ -28,7 +28,10 @@
           <label id="admin-name-field" hidden>Full name<input type="text" name="fullName" autocomplete="name" placeholder="Enter your full name"></label>
           <label>University email<input type="email" name="email" required autocomplete="username" placeholder="admin@central.edu.gh"></label>
           <label>Password<span class="password-field"><input type="password" name="password" required minlength="8" autocomplete="current-password" placeholder="Enter your password (8+ characters)"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label>
-          <button class="button button-primary modal-full-button" type="submit">Sign in ↗</button>
+          <button class="button button-primary modal-full-button" type="submit" data-loading="false">
+            <span class="button-label">Sign in ↗</span>
+            <span class="wave-loader" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
           <button type="button" class="auth-link" id="admin-forgot">Forgot password?</button>
           <small id="admin-hint">Administrator accounts are provisioned by the faculty office.</small>
         </form>
@@ -37,13 +40,14 @@
     </main>
     <div class="toast-region" id="toast-region" aria-live="polite"></div>
     <script>
-      // Resolve the backend origin the same way the student portal does: an
-      // explicit override wins, otherwise the local emulator on localhost and
-      // the deployed origin everywhere else.
+      // Resolve the backend origin: an explicit override wins; Firebase Hosting
+      // domains use the deployed API; every other origin (localhost, LAN, the
+      // file system) uses the local emulator, which serves the `api` function
+      // at /<projectId>/<region>/api.
       globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (
-        (location.hostname === "localhost" || location.hostname === "127.0.0.1")
-          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
-          : "https://cu-lsa-evaluation.web.app"
+        /(^|\.)(web\.app|firebaseapp\.com)$/i.test(location.hostname)
+          ? "https://cu-lsa-evaluation.web.app"
+          : "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
       );
     </script>
     <script type="module">
@@ -82,12 +86,20 @@
       const portalFor = role =>
         role === "Lecturer" ? "./lecturer.html" : "../../index.html";
 
+      // Toggles the submit button between its label and the wave loading state.
+      function setSubmitting(active) {
+        submitButton.disabled = active;
+        submitButton.dataset.loading = active ? "true" : "false";
+        submitButton.setAttribute("aria-busy", active ? "true" : "false");
+      }
+
       function applyMode(next) {
         mode = next;
         tabs.querySelectorAll("[data-mode]").forEach(tab => tab.classList.toggle("selected", tab.dataset.mode === mode));
         nameField.hidden = mode !== "Sign up";
         document.querySelector("#admin-forgot").hidden = mode !== "Sign in";
-        submitButton.textContent = `${mode} ↗`;
+        submitButton.querySelector(".button-label").textContent = `${mode} ↗`;
+        setSubmitting(false);
         subtitle.textContent = mode === "Sign up"
           ? "Create an administrator account to manage analytics, courses, reviews and users."
           : "Sign in with your administrator account to manage analytics, courses, reviews and users.";
@@ -140,8 +152,15 @@
         if (!hasBackend()) { toast("Resetting a password needs the server. Start the backend and try again.", "error"); return; }
         forgotButton.disabled = true;
         try {
-          await requestPasswordReset(email);
-          toast(`If ${email} has an account, a password reset link is on its way. Check your inbox.`);
+          const result = await requestPasswordReset(email);
+          // The local Auth emulator returns the reset link directly so the flow
+          // is testable without a mailbox; open it so the password can be reset.
+          if (result && result.resetLink) {
+            toast("Opening the password reset link for this local account.");
+            window.open(result.resetLink, "_blank", "noopener");
+          } else {
+            toast(`If ${email} has an account, a password reset link is on its way. Check your inbox.`);
+          }
         } catch (error) {
           toast(error && error.message ? error.message : "Could not send the reset link. Please try again.", "error");
         } finally {
@@ -162,8 +181,7 @@
 
         // Sign up creates the account immediately — no approval is required.
         if (mode === "Sign up") {
-          submitButton.disabled = true;
-          submitButton.textContent = "Creating account…";
+          setSubmitting(true);
           try {
             if (hasBackend()) await register({ email, password, name, role: "Admin", department: "", school: "" });
           } catch (error) {
@@ -171,7 +189,6 @@
             console.warn("Administrator registration skipped.", error);
           }
           approveAdmin({ name, email });
-          submitButton.disabled = false;
           applyMode("Sign in");
           toast("Administrator account ready. Sign in with your password.");
           return;
@@ -190,8 +207,7 @@
           return;
         }
 
-        submitButton.disabled = true;
-        submitButton.textContent = "Signing in…";
+        setSubmitting(true);
         try {
           const session = await login(email, password);
           setSession(session);
@@ -210,7 +226,6 @@
           toast("Welcome back.");
           window.location.href = "./admin.html";
         } catch (error) {
-          submitButton.disabled = false;
           applyMode(mode);
           toast(error && error.message ? error.message : "Something went wrong. Please try again.", "error");
         }

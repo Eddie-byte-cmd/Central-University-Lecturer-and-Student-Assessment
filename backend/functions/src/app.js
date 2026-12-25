@@ -11,6 +11,8 @@
  *   POST /api/auth/refresh
  *   GET  /api/auth/me
  *   GET  /api/courses
+ *   POST /api/courses              <- admin only
+ *   PATCH/DELETE /api/courses/:id  <- admin only
  *   POST /api/surveys
  *   GET  /api/analytics/summary
  *   GET  /api/analytics/reviews
