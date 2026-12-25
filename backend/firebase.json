@@ -5,7 +5,6 @@
   },
   "hosting": {
     "public": "public",
-    "predeploy": ["node sync-public.js"],
     "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       { "source": "/evaluations", "function": "api" },

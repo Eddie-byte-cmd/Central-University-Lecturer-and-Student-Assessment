@@ -18,6 +18,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { db } = require("../firebase");
 const { receiptHash, toDocumentId } = require("./ids");
 const { semesterForDate } = require("./semester");
+const { warmSemesters } = require("./semesterStore");
 
 /**
  * @param {object} params
@@ -27,6 +28,7 @@ const { semesterForDate } = require("./semester");
  * @param {string|null} params.uid        Authenticated uid, or null.
  */
 async function submitEvaluation({ value, course, idempotencyKey, uid }) {
+  await warmSemesters();
   const evaluationRef = db.collection("evaluations").doc();
   const courseRef = db.collection("courses").doc(course.id);
   const keyId = idempotencyKey ? toDocumentId(idempotencyKey) : null;

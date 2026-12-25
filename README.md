@@ -16,6 +16,34 @@ Student sign-in requires a department choice within the School of Engineering an
 
 At launch, users choose Student or Lecturer access. The selected account role determines the visible portal, navigation, and persistent session.
 
+## Deploy (everything on Vercel)
+
+The static shell and the Express API are both hosted on Vercel. The shell is served as static files from the repo root and the API runs as a Node Serverless Function; both talk to the same hosted Firebase project for Auth and Firestore.
+
+- **Import this repository into Vercel** with no build step (see `vercel.json`). `outputDirectory` is the repo root, so `index.html` and the other pages are served as-is; `api/[...path].js` becomes the serverless function, and `rewrites` sends the frozen client's `POST /evaluations` to `/api/evaluations`.
+- **Deployed hosts call their own origin.** Each page resolves `globalThis.CU_API_BASE_URL` to `location.origin`, so the shell and the API share one domain. Local and LAN hosts (including `file://`) still target the emulator at `http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api`.
+- **Set Environment Variables** in the Vercel project (Production and Preview). A Vercel runtime has no GCP metadata server, so `firebase-admin` needs explicit credentials:
+
+  | Variable | Purpose |
+  | --- | --- |
+  | `PROJECT_ID` | Firebase project id (`cu-lsa-evaluation`). |
+  | `WEB_API_KEY` | Firebase Web API key; required by `/api/auth/login` and `/api/auth/refresh`. |
+  | `FIREBASE_SERVICE_ACCOUNT` | Service-account JSON on one line. Preferred credential source. |
+  | `FIREBASE_CLIENT_EMAIL` + `FIREBASE_PRIVATE_KEY` | Alternative to `FIREBASE_SERVICE_ACCOUNT`; `FIREBASE_PRIVATE_KEY` may keep its literal `\n` escapes. |
+  | `ADMIN_EMAILS` | Comma-separated emails always granted the Admin role. |
+  | `RECEIPT_SALT` | Salt for the duplicate-prevention receipt. |
+  | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | Optional outbound email (sign-in notices, password resets). Without `SMTP_USER`/`SMTP_PASS`, email is skipped and authentication keeps working. |
+
+- **Deploy Firestore rules and indexes** to the same project (the API reads and writes the hosted Firestore; there is no local emulator state on Vercel):
+
+  ```powershell
+  cd backend
+  npx firebase-tools@13 login          # once per machine
+  npx firebase-tools@13 deploy --only firestore:rules,firestore:indexes
+  ```
+
+- **Seed the catalog and admin accounts** once after deploying: `cd backend/functions; npm install; npm run seed`.
+
 ## App structure
 
 - `app.js`, `styles.css`, `index.html`: portal views, interaction flows, responsive UI.
@@ -25,18 +53,5 @@ At launch, users choose Student or Lecturer access. The selected account role de
 - `sw.js`, `manifest.webmanifest`, `Images/PROJECT-LOGO.png`, `icons/`: offline app shell, background-sync notification, install metadata and Central University logo.
 
 When publishing a release, increment the service worker cache name in `sw.js` so installed clients replace cached assets.
-
-## Deploy to Firebase Hosting
-
-The hosted app shell is mirrored from the repository root into `backend/public/` by `backend/sync-public.js`, which runs automatically before every deploy and `emulators:start` (the `predeploy` hook in `backend/firebase.json`). Edit the root files, never the copies in `backend/public/`.
-
-From `backend/`:
-
-```powershell
-npx --yes firebase-tools@latest login
-npx --yes firebase-tools@latest deploy --only hosting,functions
-```
-
-`backend/functions/.env` is git-ignored, so recreate it from `backend/functions/.env.example` before an authenticated deploy; the CLI ships it with the function config.
 
 Authentication and authorization are demo-only. Production deployment needs a trusted identity provider, an authenticated API, server-side authorization, durable server storage, and a reviewed privacy/retention policy. The client never puts student identity into an evaluation record; the duplicate receipt and random salt are kept in the local IndexedDB ledger.

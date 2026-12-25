@@ -103,29 +103,79 @@ function renderSignInEmail(input) {
 }
 
 /**
- * Generic SMTP send. Never throws; returns `{sent:false, reason}` on failure.
- * @param {{to:string, subject:string, text:string, html:string}} message
+ * Builds the "reset your password" email containing the Firebase reset link.
+ * @param {{name?:string, email:string, link:string}} input
+ * @returns {{subject:string, text:string, html:string}}
+ */
+function renderPasswordResetEmail(input) {
+  const name = input.name && String(input.name).trim() ? String(input.name).trim() : "there";
+  const email = input.email || "";
+  const link = input.link || "";
+  const subject = "Reset your password · CU Lecture Evaluation";
+
+  const text = [
+    `Hello ${name},`,
+    "",
+    "We received a request to reset the password for your Central University Lecture Evaluation account.",
+    "",
+    `Account:  ${email}`,
+    "",
+    "Choose a new password using the secure link below:",
+    link,
+    "",
+    "If you didn't ask to reset your password, you can safely ignore this email — your current password stays the same.",
+    "",
+    "— Central University · School of Engineering and Technology"
+  ].join("\n");
+
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1f2933;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+    <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);">
+      <tr><td style="background:#0b2e59;padding:20px 28px;color:#ffffff;">
+        <div style="font-size:12px;letter-spacing:2px;opacity:.85;">CENTRAL UNIVERSITY</div>
+        <div style="font-size:18px;font-weight:700;margin-top:4px;">Lecture Evaluation</div>
+      </td></tr>
+      <tr><td style="padding:28px;">
+        <h1 style="margin:0 0 12px;font-size:20px;">Reset your password</h1>
+        <p style="margin:0 0 16px;line-height:1.55;">Hello ${escapeHtml(name)}, we received a request to reset the password for <strong>${escapeHtml(email)}</strong>.</p>
+        <p style="margin:0 0 20px;"><a href="${escapeHtml(link)}" style="display:inline-block;background:#c81e2b;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:8px;">Choose a new password</a></p>
+        <p style="margin:0 0 8px;line-height:1.55;color:#52606d;font-size:13px;">Or copy this link into your browser:</p>
+        <p style="margin:0 0 18px;word-break:break-all;font-size:13px;color:#0b2e59;">${escapeHtml(link)}</p>
+        <p style="margin:18px 0 0;line-height:1.55;color:#9aa5b1;font-size:13px;">If you didn't ask to reset your password, you can safely ignore this email — your current password stays the same.</p>
+      </td></tr>
+      <tr><td style="padding:16px 28px;background:#f4f5f7;color:#9aa5b1;font-size:12px;">School of Engineering and Technology · Central University</td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
+
+  return { subject, text, html };
+}
+
+/**
+ * Sends a password-reset email. Never throws.
+ * @param {{to:string, name?:string, link:string}} input
  * @returns {Promise<{sent:boolean, reason?:string}>}
  */
-async function sendMessage(message) {
+async function sendPasswordResetEmail(input) {
   const transport = getTransporter();
   if (!transport) {
-    console.warn("Email skipped: configure SMTP_USER and SMTP_PASS.");
+    console.warn("Password reset email skipped: configure SMTP_USER and SMTP_PASS.");
     return { sent: false, reason: "not-configured" };
   }
-  if (!message || !message.to) return { sent: false, reason: "no-recipient" };
+  if (!input || !input.to || !input.link) return { sent: false, reason: "no-recipient" };
 
+  const message = renderPasswordResetEmail(input);
   try {
     await transport.sendMail({
       from: FROM_ADDRESS,
-      to: message.to,
+      to: input.to,
       subject: message.subject,
       text: message.text,
       html: message.html
     });
     return { sent: true };
   } catch (error) {
-    console.error("Email send failed:", error && error.message ? error.message : error);
+    console.error("Password reset email failed:", error && error.message ? error.message : error);
     return { sent: false, reason: "send-failed" };
   }
 }
@@ -137,8 +187,27 @@ async function sendMessage(message) {
  */
 async function sendSignInNotification(input) {
   if (!SIGNIN_NOTIFICATIONS) return { sent: false, reason: "disabled" };
+  const transport = getTransporter();
+  if (!transport) {
+    console.warn("Sign-in notification email skipped: configure SMTP_USER and SMTP_PASS.");
+    return { sent: false, reason: "not-configured" };
+  }
   if (!input || !input.to) return { sent: false, reason: "no-recipient" };
-  return sendMessage({ to: input.to, ...renderSignInEmail(input) });
+
+  const message = renderSignInEmail(input);
+  try {
+    await transport.sendMail({
+      from: FROM_ADDRESS,
+      to: input.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html
+    });
+    return { sent: true };
+  } catch (error) {
+    console.error("Sign-in notification email failed:", error && error.message ? error.message : error);
+    return { sent: false, reason: "send-failed" };
+  }
 }
 
-module.exports = { sendSignInNotification, renderSignInEmail, sendMessage, escapeHtml, isConfigured };
+module.exports = { sendSignInNotification, renderSignInEmail, sendPasswordResetEmail, renderPasswordResetEmail, isConfigured };

@@ -95,4 +95,4 @@ The project owner requested: “Unfreeze the frontend and any other thing that i
 
 ### Backend surface (Firebase Cloud Functions, Express)
 
-`GET /api/health`, `POST /evaluations`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me`, `GET /api/courses`, `POST /api/surveys`, `GET /api/analytics/summary`, `GET /api/analytics/reviews`, `GET /api/analytics/history`.
+`GET /api/health`, `POST /evaluations`, `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/forgot-password`, `GET /api/auth/me`, `GET /api/courses`, `POST /api/surveys`, `GET /api/analytics/summary`, `GET /api/analytics/reviews`, `GET /api/analytics/history`.

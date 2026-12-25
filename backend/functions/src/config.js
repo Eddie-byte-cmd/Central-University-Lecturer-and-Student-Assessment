@@ -21,9 +21,18 @@ const DEPARTMENTS = ["Information Technology", "Computer Science", "Civil Engine
 
 const ROLES = { STUDENT: "Student", LECTURER: "Lecturer", ADMIN: "Admin" };
 
-// Roles a visitor may self-register. Admin accounts are provisioned by the seed
-// script so that faculty scope is never self-assigned.
-const SELF_REGISTER_ROLES = [ROLES.STUDENT, ROLES.LECTURER];
+// Roles a visitor may self-register, including Administrator. Emails listed in
+// ADMIN_EMAILS are always granted the Admin role on registration.
+const SELF_REGISTER_ROLES = [ROLES.STUDENT, ROLES.LECTURER, ROLES.ADMIN];
+
+// Emails that are always administrators, regardless of ADMIN_EMAILS. They skip
+// the local approval queue but still authenticate with the password stored in
+// Firebase Auth.
+const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh"];
+
+// Default password assigned to every approved account by the seed script, and
+// enforced across existing accounts. Override with DEFAULT_PASSWORD.
+const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || process.env.ADMIN_PASSWORD || "Central@123";
 
 // Questionnaire keys, mirroring data.js exactly so submissions validate.
 const STUDENT_QUESTION_KEYS = ["clarity", "pace", "engagement", "materials"];
@@ -72,10 +81,6 @@ const SECURE_TOKEN_ORIGIN = AUTH_EMULATOR_HOST
   ? `http://${AUTH_EMULATOR_HOST}/securetoken.googleapis.com`
   : "https://securetoken.googleapis.com";
 
-// Weekly digest email (scheduled function). Recipients default to the admins.
-const DIGEST_ENABLED = (process.env.DIGEST_ENABLED || "true").toLowerCase() !== "false";
-const DIGEST_TIME_ZONE = process.env.DIGEST_TIME_ZONE || "Africa/Accra";
-
 module.exports = {
   REGION: process.env.API_REGION || "us-central1",
   PROJECT_ID: process.env.PROJECT_ID || process.env.GCLOUD_PROJECT || undefined,
@@ -92,16 +97,12 @@ module.exports = {
   SEMESTERS,
   ANALYTICS_SCAN_LIMIT,
   RECEIPT_SALT: process.env.RECEIPT_SALT || "insecure-development-salt",
+  DEFAULT_PASSWORD,
   WEB_API_KEY: process.env.WEB_API_KEY || "",
   AUTH_EMULATOR: Boolean(AUTH_EMULATOR_HOST),
   IDENTITY_TOOLKIT_ORIGIN,
   SECURE_TOKEN_ORIGIN,
-  ADMIN_EMAILS: parseList(process.env.ADMIN_EMAILS),
-  LECTURER_EMAILS: parseList(process.env.LECTURER_EMAILS),
-  LECTURER_NAME: process.env.LECTURER_NAME || "",
-  DIGEST_ENABLED,
-  DIGEST_TIME_ZONE,
-  DIGEST_RECIPIENTS: parseList(process.env.DIGEST_RECIPIENTS, parseList(process.env.ADMIN_EMAILS)),
+  ADMIN_EMAILS: [...new Set([...parseList(process.env.ADMIN_EMAILS), ...PRIVILEGED_ADMIN_EMAILS])],
   SMTP_HOST,
   SMTP_PORT,
   SMTP_SECURE,

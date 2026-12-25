@@ -6,20 +6,21 @@ node_modules/
 .env.*
 !.env.example
 
-# Firebase CLI local state
+# Firebase CLI / emulator local state
 .firebase/
 *-debug.log
-*.log
-
-# Emulator data persisted across restarts (local test accounts only)
+firebase-debug.log
+firestore-debug.log
 emulator-data/
+.fbtmp/
 
-# Local share/export artifacts
+# Cloud Functions build output
+backend/functions/lib/
+
+# Generated preview/share bundles
 .trae-html-share-packages/
 
-# Local GitHub CLI config (used when the sandbox blocks ~/AppData)
-.gh/
-
-# OS / editor noise
+# Editor and OS files
+.vscode/
 .DS_Store
 Thumbs.db

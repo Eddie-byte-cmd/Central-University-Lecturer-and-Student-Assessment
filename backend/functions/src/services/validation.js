@@ -113,7 +113,7 @@ const registerSchema = z.object({
   email: z.string().email().max(320),
   password: z.string().min(8).max(128),
   name: z.string().min(1).max(120).optional(),
-  role: z.enum(["Student", "Lecturer"]),
+  role: z.enum(["Student", "Lecturer", "Admin"]),
   department: z.string().max(120).optional().default(""),
   school: z.string().max(160).optional().default("")
 });
@@ -135,11 +135,24 @@ function validateLogin(input) {
   return { ok: true, value: parsed.data };
 }
 
+// A forgot-password request only needs the account email; the reset itself is
+// completed through the emailed link.
+const forgotPasswordSchema = z.object({
+  email: z.string().email().max(320)
+});
+
+function validateForgotPassword(input) {
+  const parsed = forgotPasswordSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
+  return { ok: true, value: parsed.data };
+}
+
 module.exports = {
   validateEvaluation,
   validateSurvey,
   validateRegistration,
   validateLogin,
+  validateForgotPassword,
   evaluationSchema,
   formatIssues
 };

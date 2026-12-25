@@ -1,15 +1,17 @@
-const CACHE_NAME = "central-evaluation-v23";
+const CACHE_NAME = "central-evaluation-v58";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=22",
-  "./app.js?v=22",
+  "./styles.css?v=44",
+  "./app.js?v=37",
+  "./auth.js?v=36",
   "./api.js",
   "./data.js",
   "./storage.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
-  "./Images/PROJECT-LOGO.png"
+  "./Images/PROJECT-LOGO.png",
+  "./Images/CU.png"
 ];
 
 self.addEventListener("install", event => {
@@ -29,14 +31,22 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === "navigate") {
+
+  // Navigations and code (JS/CSS/HTML) are network-first so a redeploy is never
+  // masked by a stale cache — a stale module would break the ES-module imports.
+  // Everything still falls back to the cache when the network is unavailable.
+  const isCode = /\.(?:js|mjs|css|html)$/i.test(url.pathname) || ["script", "style", "worker"].includes(request.destination);
+  if (request.mode === "navigate" || isCode) {
     event.respondWith(fetch(request).then(response => {
-      const copy = response.clone();
-      caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+      }
       return response;
-    }).catch(() => caches.match("./index.html")));
+    }).catch(() => caches.match(request).then(cached => cached || (request.mode === "navigate" ? caches.match("./index.html") : Response.error()))));
     return;
   }
+
   event.respondWith(caches.match(request).then(cached => cached || fetch(request).then(response => {
     if (response.ok) {
       const copy = response.clone();

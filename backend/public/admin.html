@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#c81e2b">
+    <meta name="description" content="Central University faculty administration portal for analytics, catalog, moderation and accounts.">
+    <link rel="icon" href="../../Images/PROJECT-LOGO.png" type="image/png">
+    <link rel="apple-touch-icon" href="../../Images/PROJECT-LOGO.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../../styles.css?v=45">
+    <title>Central University · Faculty Admin</title>
+  </head>
+  <body>
+    <div class="app-shell" id="app" hidden>
+      <aside class="sidebar glass">
+        <a class="brand" href="../../index.html" aria-label="Central University portals">
+          <img class="brand-logo" src="../../Images/PROJECT-LOGO.png" alt="">
+        </a>
+        <div class="nav-caption">FACULTY ADMIN</div>
+        <nav class="main-nav" aria-label="Admin navigation">
+          <button class="nav-item active" data-action="admin-tab" data-tab="overview">Overview</button>
+          <button class="nav-item" data-action="admin-tab" data-tab="analytics">Analytics &amp; reports</button>
+          <button class="nav-item" data-action="admin-tab" data-tab="courses">Courses</button>
+          <button class="nav-item" data-action="admin-tab" data-tab="reviews">Review moderation</button>
+          <button class="nav-item" data-action="admin-tab" data-tab="users">Users &amp; roles</button>
+          <button class="nav-item" data-action="admin-tab" data-tab="access">Admin access</button>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="privacy-note"><div><strong>Internal workspace</strong><small>Reports are anonymised for staff use.</small></div></div>
+          <div class="profile-chip"><span class="avatar" id="user-avatar">FO</span><span><strong id="user-name">Faculty Office</strong><small id="user-role">Administrator</small></span><button class="more-button" data-action="sign-out" aria-label="Sign out" title="Sign out">Sign out</button></div>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <button class="mobile-brand" data-action="admin-tab" data-tab="overview"><img class="mobile-brand-logo" src="../../Images/PROJECT-LOGO.png" alt=""><strong>Central University</strong></button>
+          <label class="mobile-portal-select"><span class="sr-only">Choose section</span><select id="admin-tab-select"><option value="overview">Overview</option><option value="analytics">Analytics &amp; reports</option><option value="courses">Courses</option><option value="reviews">Review moderation</option><option value="users">Users &amp; roles</option><option value="access">Admin access</option></select></label>
+          <div class="breadcrumb"><span>Faculty</span><span class="crumb-slash">/</span><strong id="page-crumb">Overview</strong></div>
+          <div class="top-actions"><button class="button button-outline" data-action="back-to-app">← Back to portals</button></div>
+        </header>
+        <div class="content" id="view-content"></div>
+      </main>
+    </div>
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <div id="modal-root"></div>
+    <script>
+      // Resolve the backend origin: an explicit override wins; local hosts
+      // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
+      // Emulator Suite, which serves the `api` function at
+      // /<projectId>/<region>/api. Every deployed host serves the API from its
+      // own origin, so the Vercel Serverless Function (mounted at /api/**, with
+      // /evaluations rewritten there) shares the domain with the static shell.
+      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (function () {
+        var host = location.hostname;
+        var isLocal =
+          !host ||
+          /^(localhost|127\.0\.0\.1)$/i.test(host) ||
+          /\.local$/i.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+        return isLocal
+          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
+          : location.origin;
+      })();
+    </script>
+    <script type="module" src="./admin.js"></script>
+  </body>
+</html>

@@ -2,14 +2,25 @@
 
 /**
  * Maps an ISO date to the semester label used by the admin views.
- * Uses the explicit SEMESTERS ranges when a date falls inside one, otherwise
+ * Uses the explicit semester ranges when a date falls inside one, otherwise
  * derives an August-July academic-year label.
+ *
+ * The active range list defaults to the static config and is swapped for the
+ * cached Firestore copy by services/semesterStore.js (warmed once per request
+ * window), so these helpers stay synchronous and allocation-free.
  */
 
 const { SEMESTERS } = require("../config");
 
+let activeSemesters = SEMESTERS;
+
+/** Replaces the in-runtime semester list. Empty lists are ignored. */
+function setSemesters(semesters) {
+  if (Array.isArray(semesters) && semesters.length) activeSemesters = semesters;
+}
+
 function semesterForDate(isoDate) {
-  const explicit = SEMESTERS.find((semester) => isoDate >= semester.start && isoDate <= semester.end);
+  const explicit = activeSemesters.find((semester) => isoDate >= semester.start && isoDate <= semester.end);
   if (explicit) return explicit.name;
 
   const year = Number(isoDate.slice(0, 4));
@@ -24,9 +35,9 @@ function semesterForDate(isoDate) {
 
 /** Resolves the inclusive [start, end] ISO date bounds for a semester label. */
 function semesterRange(semesterName) {
-  const explicit = SEMESTERS.find((semester) => semester.name === semesterName);
+  const explicit = activeSemesters.find((semester) => semester.name === semesterName);
   if (explicit) return { start: explicit.start, end: explicit.end, name: explicit.name };
   return null;
 }
 
-module.exports = { semesterForDate, semesterRange };
+module.exports = { semesterForDate, semesterRange, setSemesters };

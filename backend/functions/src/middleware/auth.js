@@ -37,15 +37,14 @@ async function optionalAuth(req, res, next) {
   return next();
 }
 
-/** Loads the Firestore profile and merges role/department/name if claims lack them. */
+/** Loads the Firestore profile and merges role/department if claims lack them. */
 async function hydrateProfile(user) {
-  if (user.role && user.department && user.name) return user;
+  if (user.role && user.department) return user;
   const snapshot = await db.collection("users").doc(user.uid).get();
   if (snapshot.exists) {
     const profile = snapshot.data();
     user.role = user.role || profile.role || null;
     user.department = user.department || profile.department || null;
-    user.name = user.name || profile.name || null;
     user.disabled = Boolean(profile.disabled);
   }
   return user;

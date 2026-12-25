@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#c81e2b">
+    <meta name="description" content="Central University lecturer workspace for anonymous class evaluations and teaching insights.">
+    <link rel="icon" href="../../Images/PROJECT-LOGO.png" type="image/png">
+    <link rel="apple-touch-icon" href="../../Images/PROJECT-LOGO.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../../styles.css?v=45">
+    <title>Central University · Lecturer Portal</title>
+  </head>
+  <body>
+    <div class="app-shell" id="app" hidden>
+      <aside class="sidebar glass">
+        <a class="brand" href="../../index.html" aria-label="Central University portals">
+          <img class="brand-logo" src="../../Images/PROJECT-LOGO.png" alt="">
+        </a>
+        <div class="nav-caption">LECTURER</div>
+        <nav class="main-nav" aria-label="Lecturer navigation">
+          <button class="nav-item active" data-view="lecturer">My classroom</button>
+          <a class="nav-item" href="../../index.html">Student portal</a>
+          <a class="nav-item" href="./admin.html">Faculty dashboard</a>
+        </nav>
+        <div class="nav-caption resources-caption">RESOURCES</div>
+        <button class="nav-item" data-action="switch-account">Switch account</button>
+        <div class="sidebar-footer">
+          <div class="privacy-note"><div><strong>Feedback is anonymous</strong><small>Class insights are aggregated, never individual.</small></div></div>
+          <div class="profile-chip"><span class="avatar">—</span><span><strong id="user-name">Lecturer</strong><small id="user-role">Lecturer account</small></span><button class="more-button" data-action="sign-out" aria-label="Sign out" title="Sign out">Sign out</button></div>
+        </div>
+      </aside>
+      <main class="main-area">
+        <header class="topbar">
+          <button class="mobile-brand" data-view="lecturer"><img class="mobile-brand-logo" src="../../Images/PROJECT-LOGO.png" alt=""><strong>Central University</strong></button>
+          <label class="mobile-portal-select"><span class="sr-only">Choose portal</span><select id="mobile-view-select"><option value="lecturer">Lecturer portal</option><option value="switch-account">Switch account</option></select></label>
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="page-crumb">Lecturer portal</strong></div>
+          <div class="top-actions">
+            <span class="sync-pill" id="network-status"><i></i><span>Online</span></span>
+            <span class="avatar top-avatar">—</span>
+          </div>
+        </header>
+        <div class="content" id="view-content"></div>
+      </main>
+    </div>
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <div id="modal-root"></div>
+    <script>
+      // Resolve the backend origin: an explicit override wins; local hosts
+      // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
+      // Emulator Suite, which serves the `api` function at
+      // /<projectId>/<region>/api. Every deployed host serves the API from its
+      // own origin, so the Vercel Serverless Function (mounted at /api/**, with
+      // /evaluations rewritten there) shares the domain with the static shell.
+      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (function () {
+        var host = location.hostname;
+        var isLocal =
+          !host ||
+          /^(localhost|127\.0\.0\.1)$/i.test(host) ||
+          /\.local$/i.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+        return isLocal
+          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
+          : location.origin;
+      })();
+    </script>
+    <script type="module" src="./lecturer.js?v=36"></script>
+  </body>
+</html>

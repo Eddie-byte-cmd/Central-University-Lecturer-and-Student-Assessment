@@ -3,13 +3,15 @@
 /**
  * Account lifecycle endpoints.
  *
- *   POST /api/auth/register  - self-service Student/Lecturer provisioning
- *   POST /api/auth/login     - REST sign-in helper (needs WEB_API_KEY)
- *   POST /api/auth/refresh   - exchange a refreshToken for a fresh idToken
- *   GET  /api/auth/me        - current profile
+ *   POST /api/auth/register        - self-service Student/Lecturer provisioning
+ *   POST /api/auth/login           - REST sign-in helper (needs WEB_API_KEY)
+ *   POST /api/auth/refresh         - exchange a refreshToken for a fresh idToken
+ *   POST /api/auth/forgot-password - email a secure password-reset link
+ *   GET  /api/auth/me              - current profile
  *
- * Admin accounts are never self-registered; they are provisioned by the seed
- * script (see functions/scripts/seed.js) so faculty scope cannot be claimed.
+ * Admin accounts can be provisioned by the seed script (see functions/scripts/seed.js)
+ * or self-registered; emails listed in ADMIN_EMAILS are always granted the Admin
+ * role regardless of the role they requested.
  */
 
 const express = require("express");
@@ -17,8 +19,8 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { auth, db } = require("../firebase");
 const { ApiError } = require("../middleware/errors");
 const { requireAuth } = require("../middleware/auth");
-const { validateRegistration, validateLogin } = require("../services/validation");
-const { sendSignInNotification } = require("../services/emailService");
+const { validateRegistration, validateLogin, validateForgotPassword } = require("../services/validation");
+const { sendSignInNotification, sendPasswordResetEmail } = require("../services/emailService");
 const {
   SCHOOL_EMAIL_DOMAIN,
   SCHOOL_NAME,
@@ -62,7 +64,9 @@ router.post("/api/auth/register", async (req, res, next) => {
 
     const { email, password, name, role, department, school } = parsed.value;
     const normalisedEmail = email.toLowerCase();
-    assertSchoolEmail(normalisedEmail);
+    // Students and admins stay on the school domain; lecturers may register
+    // with any email address, including their Central University one.
+    if (role !== ROLES.LECTURER) assertSchoolEmail(normalisedEmail);
 
     if (role === ROLES.STUDENT && !DEPARTMENTS.includes(department)) {
       throw ApiError.validation("A valid department is required for students.", [
@@ -127,8 +131,10 @@ router.post("/api/auth/login", async (req, res, next) => {
     const parsed = validateLogin(req.body);
     if (!parsed.ok) throw ApiError.validation("Login payload failed validation.", parsed.errors);
 
+    // No domain restriction on sign-in: lecturers may authenticate with any
+    // email address, including their school one. The role is resolved from the
+    // account after the credentials are verified.
     const normalisedEmail = parsed.value.email.toLowerCase();
-    assertSchoolEmail(normalisedEmail);
 
     if (!WEB_API_KEY && !AUTH_EMULATOR) {
       throw new ApiError(
@@ -211,6 +217,43 @@ router.post("/api/auth/refresh", async (req, res, next) => {
       refreshToken: data.refresh_token,
       expiresIn: Number(data.expires_in) || null,
       localId: data.user_id
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Emails a secure password-reset link. The response is deliberately identical
+// whether or not the address belongs to an account so callers cannot use this
+// endpoint to discover who is registered.
+router.post("/api/auth/forgot-password", async (req, res, next) => {
+  try {
+    const parsed = validateForgotPassword(req.body);
+    if (!parsed.ok) throw ApiError.validation("Password reset request failed validation.", parsed.errors);
+
+    // Any email address may request a reset so lecturers off the school domain
+    // are not locked out; the reply is identical whether or not it exists.
+    const normalisedEmail = parsed.value.email.toLowerCase();
+
+    let link = null;
+    let name = null;
+    try {
+      const record = await auth.getUserByEmail(normalisedEmail);
+      name = record.displayName || null;
+      link = await auth.generatePasswordResetLink(normalisedEmail);
+    } catch (error) {
+      // An unknown address is not an error here; fall through to the generic reply.
+      if (error.code !== "auth/user-not-found") throw error;
+    }
+
+    let delivered = { sent: false, reason: "no-account" };
+    if (link) delivered = await sendPasswordResetEmail({ to: normalisedEmail, name, link });
+
+    res.status(200).json({
+      message: "If that email belongs to an account, a password reset link has been sent.",
+      // Exposed only under the local Auth emulator so the reset flow is testable.
+      resetLink: AUTH_EMULATOR && link ? link : undefined,
+      emailed: delivered.sent
     });
   } catch (error) {
     next(error);

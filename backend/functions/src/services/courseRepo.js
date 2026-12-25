@@ -7,7 +7,12 @@
  * always ignored on write.
  */
 
+const { FieldValue } = require("firebase-admin/firestore");
 const { db } = require("../firebase");
+
+// Display fields an administrator may edit from the catalog UI. Server-managed
+// counters (reviews, ratingSum) are never accepted from the client.
+const EDITABLE_FIELDS = ["code", "name", "lecturer", "department", "level", "room", "time", "day", "color", "status", "faculty"];
 
 /** Normalises a stored course document into the shape the client expects. */
 function toCourse(id, data = {}) {
@@ -50,4 +55,65 @@ async function listCourses({ department, level } = {}) {
     .sort((a, b) => String(a.code).localeCompare(String(b.code)));
 }
 
-module.exports = { getCourse, listCourses, toCourse };
+/** Stable document id for a course: derived from its code when not supplied. */
+function courseIdFor(payload = {}) {
+  const fromCode = String(payload.code || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  return fromCode || String(payload.id || "").trim();
+}
+
+/** Whitelists the editable fields and derives the lecturer initials. */
+function editableFields(payload = {}) {
+  const fields = {};
+  EDITABLE_FIELDS.forEach((key) => {
+    if (payload[key] !== undefined && payload[key] !== null) fields[key] = payload[key];
+  });
+  if (fields.code !== undefined) fields.code = String(fields.code).trim().toUpperCase();
+  if (fields.level !== undefined) fields.level = Number(fields.level) || 0;
+  if (payload.initials) fields.initials = String(payload.initials);
+  else if (fields.lecturer) {
+    fields.initials = String(fields.lecturer).split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase();
+  }
+  return fields;
+}
+
+/** Creates a course. Fails if its id (derived from the code) already exists. */
+async function createCourse(payload = {}) {
+  const fields = editableFields(payload);
+  const ref = db.collection("courses").doc(courseIdFor({ ...payload, ...fields }));
+  await ref.create({
+    ...fields,
+    color: fields.color || "mint",
+    status: fields.status || "Needs your voice",
+    rating: Number(payload.rating) || 0,
+    reviews: Number(payload.reviews) || 0,
+    ratingSum: Number(payload.ratingSum) || 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+  const snapshot = await ref.get();
+  return toCourse(snapshot.id, snapshot.data());
+}
+
+/** Applies an administrator edit. Returns the updated course, or null if absent. */
+async function updateCourse(courseId, patch = {}) {
+  if (!courseId) return null;
+  const ref = db.collection("courses").doc(String(courseId));
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return null;
+  const fields = editableFields(patch);
+  await ref.set({ ...fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  const updated = await ref.get();
+  return toCourse(updated.id, updated.data());
+}
+
+/** Removes a course. Returns false when it was already absent. */
+async function deleteCourse(courseId) {
+  if (!courseId) return false;
+  const ref = db.collection("courses").doc(String(courseId));
+  const snapshot = await ref.get();
+  if (!snapshot.exists) return false;
+  await ref.delete();
+  return true;
+}
+
+module.exports = { getCourse, listCourses, toCourse, createCourse, updateCourse, deleteCourse };

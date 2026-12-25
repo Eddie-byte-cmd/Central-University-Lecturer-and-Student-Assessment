@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#c81e2b">
+    <meta name="description" content="Central University faculty administration sign-in for analytics, catalog, moderation and accounts.">
+    <link rel="icon" href="../../Images/PROJECT-LOGO.png" type="image/png">
+    <link rel="apple-touch-icon" href="../../Images/PROJECT-LOGO.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../../styles.css?v=45">
+    <title>Central University · Faculty Admin</title>
+  </head>
+  <body>
+    <main class="admin-entry">
+      <section class="evaluation-modal login-modal glass admin-entry-card" aria-labelledby="admin-entry-title">
+        <img class="gate-logo" src="../../Images/PROJECT-LOGO.png" alt="Central University">
+        <div class="modal-kicker">CENTRAL UNIVERSITY · FACULTY ACCESS</div>
+        <h2 id="admin-entry-title">Faculty administration.</h2>
+        <div class="auth-tabs" id="admin-tabs">
+          <button type="button" class="selected" data-mode="Sign in">Sign in</button>
+          <button type="button" data-mode="Sign up">Sign up</button>
+        </div>
+        <p class="modal-subtitle" id="admin-subtitle">Sign in with your administrator account to manage analytics, courses, reviews and users.</p>
+        <form id="admin-login-form" class="login-form" novalidate>
+          <label id="admin-name-field" hidden>Full name<input type="text" name="fullName" autocomplete="name" placeholder="Enter your full name"></label>
+          <label>University email<input type="email" name="email" required autocomplete="username" placeholder="admin@central.edu.gh"></label>
+          <label>Password<span class="password-field"><input type="password" name="password" required minlength="8" autocomplete="current-password" placeholder="Enter your password (8+ characters)"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label>
+          <button class="button button-primary modal-full-button" type="submit" data-loading="false">
+            <span class="button-label">Sign in ↗</span>
+            <span class="wave-loader" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
+          <button type="button" class="auth-link" id="admin-forgot">Forgot password?</button>
+          <small id="admin-hint">Administrator accounts are provisioned by the faculty office.</small>
+        </form>
+        <a class="admin-entry-back" href="../../index.html">← Back to student portal</a>
+      </section>
+    </main>
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <script>
+      // Resolve the backend origin: an explicit override wins; local hosts
+      // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
+      // Emulator Suite, which serves the `api` function at
+      // /<projectId>/<region>/api. Every deployed host serves the API from its
+      // own origin, so the Vercel Serverless Function (mounted at /api/**, with
+      // /evaluations rewritten there) shares the domain with the static shell.
+      globalThis.CU_API_BASE_URL = globalThis.CU_API_BASE_URL || (function () {
+        var host = location.hostname;
+        var isLocal =
+          !host ||
+          /^(localhost|127\.0\.0\.1)$/i.test(host) ||
+          /\.local$/i.test(host) ||
+          /^10\./.test(host) ||
+          /^192\.168\./.test(host) ||
+          /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+        return isLocal
+          ? "http://127.0.0.1:5001/cu-lsa-evaluation/us-central1/api"
+          : location.origin;
+      })();
+    </script>
+    <script type="module">
+      import { hasBackend, register, login, setSession, clearSession, me, getToken, requestPasswordReset } from "../../api.js";
+      import { accounts as accountFixtures } from "../../data.js";
+      import { seedAdmins, approveAdmin, recordLogin, isPrivilegedAdmin } from "./admin-db.js";
+
+      // Seed the local administrator directory so provisioned admins are approved.
+      seedAdmins(accountFixtures);
+
+      const toastRegion = document.querySelector("#toast-region");
+      const hint = document.querySelector("#admin-hint");
+      const subtitle = document.querySelector("#admin-subtitle");
+      const form = document.querySelector("#admin-login-form");
+      const tabs = document.querySelector("#admin-tabs");
+      const nameField = document.querySelector("#admin-name-field");
+      const submitButton = form.querySelector('button[type="submit"]');
+      const safe = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+
+      let mode = "Sign in";
+
+      function toast(message, kind = "success") {
+        const item = document.createElement("div");
+        item.className = `toast ${kind}`;
+        item.innerHTML = `<span>${kind === "success" ? "✓" : "!"}</span>${safe(message)}`;
+        toastRegion.append(item);
+        window.setTimeout(() => item.remove(), 3900);
+      }
+
+      const deriveName = email => {
+        const prefix = String(email || "").split("@")[0] || "";
+        const name = prefix.split(/[._-]/).filter(Boolean).map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ").trim();
+        return name || "Faculty Office";
+      };
+
+      const portalFor = role =>
+        role === "Lecturer" ? "./lecturer.html" : "../../index.html";
+
+      // Toggles the submit button between its label and the wave loading state.
+      function setSubmitting(active) {
+        submitButton.disabled = active;
+        submitButton.dataset.loading = active ? "true" : "false";
+        submitButton.setAttribute("aria-busy", active ? "true" : "false");
+      }
+
+      function applyMode(next) {
+        mode = next;
+        tabs.querySelectorAll("[data-mode]").forEach(tab => tab.classList.toggle("selected", tab.dataset.mode === mode));
+        nameField.hidden = mode !== "Sign up";
+        document.querySelector("#admin-forgot").hidden = mode !== "Sign in";
+        submitButton.querySelector(".button-label").textContent = `${mode} ↗`;
+        setSubmitting(false);
+        subtitle.textContent = mode === "Sign up"
+          ? "Create an administrator account to manage analytics, courses, reviews and users."
+          : "Sign in with your administrator account to manage analytics, courses, reviews and users.";
+        hint.textContent = mode === "Sign up"
+          ? "Your account is ready to use as soon as it is created."
+          : !hasBackend()
+            ? "Demo mode · Any valid @central.edu.gh email signs in."
+            : "Use your Central University administrator email and password.";
+      }
+
+      tabs.querySelectorAll("[data-mode]").forEach(tab => tab.addEventListener("click", () => applyMode(tab.dataset.mode)));
+
+      // If an administrator session is already active, skip straight to the dashboard.
+      (async () => {
+        if (hasBackend() && getToken()) {
+          try {
+            const profile = await me();
+            if (profile.role === "Admin") { window.location.href = "./admin.html"; return; }
+            clearSession();
+            localStorage.removeItem("cu-user");
+          } catch (error) {
+            // A stored session that cannot be verified is cleared on the next sign-in.
+          }
+        } else if (!hasBackend()) {
+          const cached = JSON.parse(localStorage.getItem("cu-user") || "null");
+          if (cached && cached.role === "Admin") window.location.href = "./admin.html";
+        }
+      })();
+
+      const toggle = document.querySelector("[data-toggle]");
+      toggle.addEventListener("click", () => {
+        const input = toggle.closest(".password-field").querySelector("input");
+        const reveal = input.type === "password";
+        input.type = reveal ? "text" : "password";
+        toggle.textContent = reveal ? "Hide" : "Show";
+        toggle.setAttribute("aria-pressed", String(reveal));
+        toggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+        input.focus();
+      });
+
+      const forgotButton = document.querySelector("#admin-forgot");
+      forgotButton.addEventListener("click", async () => {
+        const email = String(new FormData(form).get("email") || "").trim();
+        const emailInput = form.querySelector('input[name="email"]');
+        if (!/@central\.edu\.gh$/i.test(email)) {
+          toast("Enter your university email above, then tap “Forgot password”.", "error");
+          if (emailInput) emailInput.focus();
+          return;
+        }
+        if (!hasBackend()) { toast("Resetting a password needs the server. Start the backend and try again.", "error"); return; }
+        forgotButton.disabled = true;
+        try {
+          const result = await requestPasswordReset(email);
+          // The local Auth emulator returns the reset link directly so the flow
+          // is testable without a mailbox; open it so the password can be reset.
+          if (result && result.resetLink) {
+            toast("Opening the password reset link for this local account.");
+            window.open(result.resetLink, "_blank", "noopener");
+          } else {
+            toast(`If ${email} has an account, a password reset link is on its way. Check your inbox.`);
+          }
+        } catch (error) {
+          toast(error && error.message ? error.message : "Could not send the reset link. Please try again.", "error");
+        } finally {
+          forgotButton.disabled = false;
+        }
+      });
+
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const data = new FormData(form);
+        const email = String(data.get("email") || "").trim();
+        const password = String(data.get("password") || "");
+        const name = String(data.get("fullName") || "").trim() || deriveName(email);
+        if (!/@central\.edu\.gh$/i.test(email)) { toast("Please use your Central University email address.", "error"); return; }
+        if (password.length < 8) { toast("Your password must be at least 8 characters.", "error"); return; }
+
+        const privileged = isPrivilegedAdmin(email);
+
+        // Sign up creates the account immediately — no approval is required.
+        if (mode === "Sign up") {
+          setSubmitting(true);
+          try {
+            if (hasBackend()) await register({ email, password, name, role: "Admin", department: "", school: "" });
+          } catch (error) {
+            // A pre-existing account can still sign in, so continue.
+            console.warn("Administrator registration skipped.", error);
+          }
+          approveAdmin({ name, email });
+          applyMode("Sign in");
+          toast("Administrator account ready. Sign in with your password.");
+          return;
+        }
+
+        if (!hasBackend()) {
+          // Without a server there is no password to check against, so the
+          // privileged administrators cannot be verified here.
+          if (privileged) { toast("Verifying this administrator's password needs the server. Start the backend and try again.", "error"); return; }
+          // Local-only demo mode: no server to authenticate against.
+          localStorage.setItem("cu-user", JSON.stringify({ name, role: "Admin", email }));
+          approveAdmin({ name, email });
+          recordLogin({ name, email, method: "demo" });
+          toast("Signed in to the local demo workspace.");
+          window.location.href = "./admin.html";
+          return;
+        }
+
+        setSubmitting(true);
+        try {
+          const session = await login(email, password);
+          setSession(session);
+          const role = session.role;
+          if (role !== "Admin") {
+            clearSession();
+            toast(`That account is registered as a ${String(role).toLowerCase()}. Opening the ${String(role).toLowerCase()} portal.`, "error");
+            window.setTimeout(() => { window.location.href = portalFor(role); }, 1200);
+            return;
+          }
+          const profileName = session.name || name;
+          const profileEmail = session.email || email;
+          approveAdmin({ name: profileName, email: profileEmail });
+          recordLogin({ name: profileName, email: profileEmail });
+          localStorage.setItem("cu-user", JSON.stringify({ name: profileName, role: "Admin", email: profileEmail }));
+          toast("Welcome back.");
+          window.location.href = "./admin.html";
+        } catch (error) {
+          applyMode(mode);
+          toast(error && error.message ? error.message : "Something went wrong. Please try again.", "error");
+        }
+      });
+
+      applyMode("Sign in");
+    </script>
+  </body>
+</html>

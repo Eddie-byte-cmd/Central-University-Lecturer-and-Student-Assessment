@@ -131,6 +131,13 @@ export function login(email, password) {
   return request("/api/auth/login", { method: "POST", body: { email, password }, auth: false });
 }
 
+// Requests a password-reset email for the given address. The server replies
+// identically whether or not the account exists, so callers always show the
+// same confirmation.
+export function requestPasswordReset(email) {
+  return request("/api/auth/forgot-password", { method: "POST", body: { email }, auth: false });
+}
+
 export async function refreshSession() {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return false;
@@ -163,6 +170,19 @@ export function getCourses(params = {}) {
   return request(`/api/courses${buildQuery({ department: params.department, level: params.level })}`);
 }
 
+// Catalog writes are administrator-only; the server rejects other roles.
+export function createCourse(course) {
+  return request("/api/courses", { method: "POST", body: course });
+}
+
+export function updateCourse(courseId, patch) {
+  return request(`/api/courses/${encodeURIComponent(courseId)}`, { method: "PATCH", body: patch });
+}
+
+export function deleteCourse(courseId) {
+  return request(`/api/courses/${encodeURIComponent(courseId)}`, { method: "DELETE" });
+}
+
 export function submitSurvey(survey) {
   return request("/api/surveys", { method: "POST", body: survey });
 }
@@ -185,11 +205,6 @@ export function getAnalyticsReviews(params = {}) {
 
 export function getAnalyticsHistory(params = {}) {
   return request(`/api/analytics/history${buildQuery({ months: params.months })}`);
-}
-
-/** Lecturer-scoped feedback: the signed-in lecturer's own aggregated feedback. */
-export function getMyFeedback(params = {}) {
-  return request(`/api/analytics/my-feedback${buildQuery({ semester: params.semester })}`);
 }
 
 // --- Evaluations -----------------------------------------------------------
