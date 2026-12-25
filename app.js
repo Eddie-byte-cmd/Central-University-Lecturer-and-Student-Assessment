@@ -21,6 +21,25 @@ const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
 const toastRegion = document.querySelector("#toast-region");
 const app = document.querySelector("#app");
+
+// A cached profile only counts as a live session when an auth token is also
+// present. Without this guard a stale `cu-user` left on the device makes the
+// app look like it auto-signed in as a generic account.
+function storedSession() {
+  if (!getToken()) {
+    localStorage.removeItem("cu-user");
+    return null;
+  }
+  try {
+    const user = JSON.parse(localStorage.getItem("cu-user") || "null");
+    if (user && user.role && user.name) return user;
+  } catch (error) {
+    /* malformed cache — fall through and clear it */
+  }
+  localStorage.removeItem("cu-user");
+  return null;
+}
+
 const state = {
   view: "student",
   selectedLevel: 300,
@@ -36,7 +55,7 @@ const state = {
   myFeedback: null,
   lastAttention: null,
   liveTimer: null,
-  currentUser: JSON.parse(localStorage.getItem("cu-user") || "null")
+  currentUser: storedSession()
 };
 
 const fmt = value => new Intl.NumberFormat("en-GH").format(value);
@@ -148,7 +167,21 @@ function setUser(name, role, email, department = "") {
     : `${role} account`;
   document.querySelector(".avatar").textContent = initials(name);
   document.querySelector(".top-avatar").textContent = initials(name);
+  const signOutButton = document.querySelector('[data-action="sign-out"]');
+  if (signOutButton) signOutButton.hidden = false;
   configureShell(role);
+}
+
+// Resets the sidebar/topbar identity to a neutral "signed out" state.
+function configureSignedOut() {
+  document.querySelectorAll(".avatar, .top-avatar").forEach(node => { node.textContent = "–"; });
+  const nameEl = document.querySelector("#user-name");
+  const roleEl = document.querySelector("#user-role");
+  if (nameEl) nameEl.textContent = "Not signed in";
+  if (roleEl) roleEl.textContent = "Choose a portal to continue";
+  const signOutButton = document.querySelector('[data-action="sign-out"]');
+  if (signOutButton) signOutButton.hidden = true;
+  configureShell(null);
 }
 
 function deriveName(email) {
@@ -253,6 +286,8 @@ function signOut() {
   state.myFeedback = null;
   state.lastAttention = null;
   localStorage.removeItem("cu-user");
+  configureSignedOut();
+  render();
   closeModal();
   toast("You have been signed out.");
 }
@@ -302,8 +337,10 @@ function configureShell(role) {
       mobileSelect.innerHTML = '<option value="student">Student portal</option><option value="survey">Baseline survey</option><option value="student-sign-in">Switch account</option>';
     } else if (role === "Lecturer") {
       mobileSelect.innerHTML = '<option value="lecturer">Lecturer portal</option><option value="lecturer-sign-in">Switch account</option>';
-    } else {
+    } else if (role === "Admin") {
       mobileSelect.innerHTML = '<option value="admin">Faculty dashboard</option><option value="student-sign-in">Switch account</option>';
+    } else {
+      mobileSelect.innerHTML = '<option value="student">Student portal</option><option value="lecturer">Lecturer portal</option><option value="admin">Faculty dashboard</option><option value="survey">Baseline survey</option>';
     }
   }
 }
@@ -325,6 +362,7 @@ function showSkeleton() {
 }
 
 function setView(view) {
+  if (!state.currentUser) { render(); return; }
   const role = state.currentUser?.role;
   if (role === "Student" && ["lecturer", "admin", "lecturerDetails"].includes(view)) {
     view = "student";
@@ -357,11 +395,17 @@ function render() {
   content.classList.remove("view-enter");
   void content.offsetWidth;
   content.classList.add("view-enter");
+  if (!state.currentUser) { content.innerHTML = signedOutView(); return; }
   if (state.view === "student") content.innerHTML = studentView();
   else if (state.view === "lecturer") content.innerHTML = lecturerView();
   else if (state.view === "admin") content.innerHTML = adminView();
   else if (state.view === "survey") content.innerHTML = surveyView();
   else content.innerHTML = detailsView(state.view === "studentDetails" ? "student" : "lecturer");
+}
+
+function signedOutView() {
+  return `${header("WELCOME", "Central University lecture evaluation", "Sign in to open your student, lecturer or faculty workspace.", `<button class="button button-primary" data-action="open-auth">Sign in ${icon("arrow")}</button>`)}
+    <section class="bottom-grid"><article class="privacy-card"><div><h3>Your feedback is always anonymous</h3><p>Your name is never attached to a review. Sign in to share feedback and follow your courses.</p><button class="button button-primary" data-action="open-auth">Choose a portal ${icon("arrow")}</button></div></article><article class="quote-card glass"><p>Small reflections today make for remarkable classrooms tomorrow.</p><span>— CENTRAL UNIVERSITY TEACHING & LEARNING</span></article></section>`;
 }
 
 function studentView() {
@@ -693,6 +737,7 @@ document.addEventListener("click", event => {
   else if (action === "lecturer-sign-in") showLogin("Lecturer");
   else if (action === "student-sign-in") showLogin("Student");
   else if (action === "sign-out") signOut();
+  else if (action === "open-auth") showAuthGate();
 });
 
 document.addEventListener("input", event => {
@@ -708,12 +753,14 @@ document.addEventListener("change", event => {
   }
 });
 document.querySelectorAll(".nav-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
+  if(!state.currentUser){showAuthGate();return;}
   if(button.dataset.view==="admin"&&state.currentUser.role!=="Admin"){showLogin("Admin");return;}
   setView(button.dataset.view);
 }));
 document.querySelector("#mobile-view-select").addEventListener("change",event=>{
   if(event.target.value==="student-sign-in"){showLogin("Student");return;}
   if(event.target.value==="lecturer-sign-in"){showLogin("Lecturer");return;}
+  if(!state.currentUser){showAuthGate();return;}
   if(event.target.value==="admin"&&state.currentUser.role!=="Admin"){showLogin("Admin");return;}
   setView(event.target.value);
 });
@@ -828,6 +875,8 @@ async function boot() {
   updateNetworkStatus();
   window.setTimeout(()=>{document.querySelector("#splash").classList.add("splash-away");app.hidden=false;window.setTimeout(()=>document.querySelector("#splash").remove(),500);},450);
   if (!state.currentUser) {
+    configureSignedOut();
+    render();
     window.setTimeout(showAuthGate, 500);
   } else {
     setUser(state.currentUser.name, state.currentUser.role, state.currentUser.email || "", state.currentUser.department || "");
