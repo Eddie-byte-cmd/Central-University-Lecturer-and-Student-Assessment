@@ -82,14 +82,25 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
       ? `<label>School<select name="school" required><option value="School of Engineering and Technology">School of Engineering and Technology</option></select></label>
          <label>Department<select name="department" required><option value="">Select department</option><option value="Information Technology">Information Technology</option><option value="Computer Science">Computer Science</option><option value="Civil Engineering">Civil Engineering</option></select></label>`
       : "";
-    const nameField = mode === "Sign up" ? `<label>Full name<input type="text" name="fullName" required placeholder="Enter your full name"></label>` : "";
+    // The name field is shown for both modes so a visitor can enter their name
+    // when signing in; it is only mandatory when creating an account.
+    const nameField = `<label>Full name<input type="text" name="fullName" ${mode === "Sign up" ? "required" : ""} placeholder="Enter your full name"></label>`;
     const tabs = `<div class="auth-tabs"><button type="button" class="${mode === "Sign in" ? "selected" : ""}" data-mode="Sign in">Sign in</button><button type="button" class="${mode === "Sign up" ? "selected" : ""}" data-mode="Sign up">Sign up</button></div>`;
-    const subtitle = role === "Student"
+    // Sign-in starts with the role, so it must be capitalised ("Student account").
+    const heading = mode === "Sign up" ? `Create ${role.toLowerCase()} account` : `${role} account`;
+    // Students must use a Central University address; lecturers may sign in or
+    // sign up with any email address, including their school one.
+    const schoolEmailOnly = role === "Student";
+    const subtitle = schoolEmailOnly
       ? "Use your school email and select your department."
-      : "Use your Central University lecturer email.";
-    const hint = hasBackend() ? "Use your Central University email and password." : "Demo account · Use any valid @central.edu.gh email.";
+      : "Sign in or create an account with any email address.";
+    const hint = hasBackend()
+      ? (schoolEmailOnly ? "Use your Central University email and password." : "Use your email address and password.")
+      : "Demo account · Any email and an 8+ character password works.";
+    const emailLabel = schoolEmailOnly ? "University email" : "Email address";
+    const emailPlaceholder = schoolEmailOnly ? `${role.toLowerCase()}@central.edu.gh` : "you@example.com";
     const forgotLink = mode === "Sign in" ? `<button type="button" class="auth-link" data-forgot>Forgot password?</button>` : "";
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ${role.toUpperCase()} ACCESS</div><h2>${mode === "Sign up" ? "Create" : ""} ${role.toLowerCase()} account</h2>${tabs}<p class="modal-subtitle">${subtitle}</p><form id="login-form" class="login-form">${nameField}<label>University email<input type="email" name="email" required placeholder="${role.toLowerCase()}@central.edu.gh"></label>${departmentFields}<label>Password<span class="password-field"><input type="password" name="password" required minlength="8" placeholder="Enter your password (8+ characters)"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label><button class="button button-primary modal-full-button" type="submit">${mode} ${icon("arrow")}</button>${forgotLink}<small>${hint}</small></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ${role.toUpperCase()} ACCESS</div><h2>${heading}</h2>${tabs}<p class="modal-subtitle">${subtitle}</p><form id="login-form" class="login-form">${nameField}<label>${emailLabel}<input type="email" name="email" required placeholder="${emailPlaceholder}"></label>${departmentFields}<label>Password<span class="password-field"><input type="password" name="password" required minlength="8" placeholder="Enter your password (8+ characters)"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label><button class="button button-primary modal-full-button" type="submit">${mode} ${icon("arrow")}</button>${forgotLink}<small>${hint}</small></form></section></div>`;
 
     modalRoot.querySelector(".modal-backdrop").addEventListener("click", event => { if (event.target === event.currentTarget) closeModal(); });
     modalRoot.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
@@ -114,7 +125,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
       const data = new FormData(form);
       const email = String(data.get("email") || "").trim();
       const password = String(data.get("password") || "");
-      if (!/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
+      if (role === "Student" && !/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
       if (role === "Student" && !data.get("department")) { notify("Please select your department.", "error"); return; }
       const department = role === "Student" ? data.get("department") : "";
       const name = String(data.get("fullName") || deriveName(email)).trim();
@@ -155,7 +166,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
   }
 
   function openReset(role) {
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ${role.toUpperCase()} ACCESS</div><h2>Reset your password</h2><p class="modal-subtitle">Enter your Central University email and we'll send a secure link to choose a new password.</p><form id="reset-form" class="login-form"><label>University email<input type="email" name="email" required placeholder="${role.toLowerCase()}@central.edu.gh"></label><button class="button button-primary modal-full-button" type="submit">Send reset link ${icon("arrow")}</button><small>You'll receive an email if an account exists for that address.</small></form><button type="button" class="auth-link" data-back>← Back to sign in</button></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ${role.toUpperCase()} ACCESS</div><h2>Reset your password</h2><p class="modal-subtitle">${role === "Student" ? "Enter your Central University email and" : "Enter your email address and"} we'll send a secure link to choose a new password.</p><form id="reset-form" class="login-form"><label>${role === "Student" ? "University email" : "Email address"}<input type="email" name="email" required placeholder="${role === "Student" ? role.toLowerCase() + "@central.edu.gh" : "you@example.com"}"></label><button class="button button-primary modal-full-button" type="submit">Send reset link ${icon("arrow")}</button><small>You'll receive an email if an account exists for that address.</small></form><button type="button" class="auth-link" data-back>← Back to sign in</button></section></div>`;
 
     modalRoot.querySelector(".modal-backdrop").addEventListener("click", event => { if (event.target === event.currentTarget) closeModal(); });
     modalRoot.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
@@ -166,7 +177,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
       const form = event.currentTarget;
       const submitButton = form.querySelector('button[type="submit"]');
       const email = String(new FormData(form).get("email") || "").trim();
-      if (!/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
+      if (role === "Student" && !/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
 
       if (!hasBackend()) {
         // Local-only demo mode has no server to issue a reset link against.

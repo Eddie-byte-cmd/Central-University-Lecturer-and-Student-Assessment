@@ -9,7 +9,7 @@ import {
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth } from "./auth.js";
+import { mountAuth } from "./auth.js?v=36";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");

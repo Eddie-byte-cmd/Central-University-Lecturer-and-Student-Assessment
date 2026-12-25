@@ -10,6 +10,7 @@
  *   - the course catalog (from the frozen data.js fixtures)
  *   - the semester reference collection
  *   - Admin accounts listed in ADMIN_EMAILS (role claim + profile doc)
+ *   - the shared default password (Central@123) on every account
  *
  * Uses Application Default Credentials against the real project, or the
  * Firebase emulators when FIRESTORE_EMULATOR_HOST / FIREBASE_AUTH_EMULATOR_HOST
@@ -18,7 +19,6 @@
 
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 
 /** Minimal .env reader for functions/.env (no external dependency). */
 function loadEnvFile(file) {
@@ -41,7 +41,7 @@ loadEnvFile(path.join(__dirname, "..", ".env"));
 
 const admin = require("firebase-admin");
 const { seedCourses, FACULTY } = require("../src/data/courses");
-const { SEMESTERS, ADMIN_EMAILS, ROLES, SCHOOL_NAME } = require("../src/config");
+const { SEMESTERS, ADMIN_EMAILS, ROLES, SCHOOL_NAME, DEFAULT_PASSWORD } = require("../src/config");
 
 function resolveProjectId() {
   if (process.env.PROJECT_ID) return process.env.PROJECT_ID;
@@ -131,9 +131,8 @@ async function seedAdmins(db, emails) {
   for (const email of emails) {
     let user = byEmail.get(email.toLowerCase());
     if (!user) {
-      const password = process.env.ADMIN_PASSWORD || `${crypto.randomBytes(9).toString("base64url")}Aa1!`;
-      user = await auth.createUser({ email, password, displayName: "Faculty Office", emailVerified: false });
-      console.log(`  created admin auth user "${email}" with temporary password: ${password}`);
+      user = await auth.createUser({ email, password: DEFAULT_PASSWORD, displayName: "Faculty Office", emailVerified: false });
+      console.log(`  created admin auth user "${email}" with default password.`);
     }
     resolved.push(user);
   }
@@ -162,6 +161,23 @@ async function seedAdmins(db, emails) {
   return resolved.map((user) => ({ email: user.email, uid: user.uid }));
 }
 
+// Sets the shared default password on every existing account so all approved
+// accounts can sign in with the same credentials.
+async function seedDefaultPasswords(password) {
+  const auth = admin.auth();
+  let updated = 0;
+  let pageToken;
+  do {
+    const page = await auth.listUsers(1000, pageToken);
+    for (const user of page.users) {
+      await auth.updateUser(user.uid, { password });
+      updated += 1;
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return updated;
+}
+
 async function main() {
   const db = admin.firestore();
 
@@ -179,6 +195,9 @@ async function main() {
       console.log(`Admin ready: ${adminUser.email} (${adminUser.uid}).`);
     }
   }
+
+  const accounts = await seedDefaultPasswords(DEFAULT_PASSWORD);
+  console.log(`Default password set for ${accounts} account(s).`);
 
   console.log("Seed complete.");
 }

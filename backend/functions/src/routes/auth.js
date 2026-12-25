@@ -64,7 +64,9 @@ router.post("/api/auth/register", async (req, res, next) => {
 
     const { email, password, name, role, department, school } = parsed.value;
     const normalisedEmail = email.toLowerCase();
-    assertSchoolEmail(normalisedEmail);
+    // Students and admins stay on the school domain; lecturers may register
+    // with any email address, including their Central University one.
+    if (role !== ROLES.LECTURER) assertSchoolEmail(normalisedEmail);
 
     if (role === ROLES.STUDENT && !DEPARTMENTS.includes(department)) {
       throw ApiError.validation("A valid department is required for students.", [
@@ -129,8 +131,10 @@ router.post("/api/auth/login", async (req, res, next) => {
     const parsed = validateLogin(req.body);
     if (!parsed.ok) throw ApiError.validation("Login payload failed validation.", parsed.errors);
 
+    // No domain restriction on sign-in: lecturers may authenticate with any
+    // email address, including their school one. The role is resolved from the
+    // account after the credentials are verified.
     const normalisedEmail = parsed.value.email.toLowerCase();
-    assertSchoolEmail(normalisedEmail);
 
     if (!WEB_API_KEY && !AUTH_EMULATOR) {
       throw new ApiError(
@@ -227,8 +231,9 @@ router.post("/api/auth/forgot-password", async (req, res, next) => {
     const parsed = validateForgotPassword(req.body);
     if (!parsed.ok) throw ApiError.validation("Password reset request failed validation.", parsed.errors);
 
+    // Any email address may request a reset so lecturers off the school domain
+    // are not locked out; the reply is identical whether or not it exists.
     const normalisedEmail = parsed.value.email.toLowerCase();
-    assertSchoolEmail(normalisedEmail);
 
     let link = null;
     let name = null;

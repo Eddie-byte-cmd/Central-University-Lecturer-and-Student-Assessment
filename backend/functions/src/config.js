@@ -30,6 +30,10 @@ const SELF_REGISTER_ROLES = [ROLES.STUDENT, ROLES.LECTURER, ROLES.ADMIN];
 // Firebase Auth.
 const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh"];
 
+// Default password assigned to every approved account by the seed script, and
+// enforced across existing accounts. Override with DEFAULT_PASSWORD.
+const DEFAULT_PASSWORD = process.env.DEFAULT_PASSWORD || process.env.ADMIN_PASSWORD || "Central@123";
+
 // Questionnaire keys, mirroring data.js exactly so submissions validate.
 const STUDENT_QUESTION_KEYS = ["clarity", "pace", "engagement", "materials"];
 const LECTURER_QUESTION_KEYS = ["prepared", "punctual", "grasp", "participated"];
@@ -93,6 +97,7 @@ module.exports = {
   SEMESTERS,
   ANALYTICS_SCAN_LIMIT,
   RECEIPT_SALT: process.env.RECEIPT_SALT || "insecure-development-salt",
+  DEFAULT_PASSWORD,
   WEB_API_KEY: process.env.WEB_API_KEY || "",
   AUTH_EMULATOR: Boolean(AUTH_EMULATOR_HOST),
   IDENTITY_TOOLKIT_ORIGIN,
