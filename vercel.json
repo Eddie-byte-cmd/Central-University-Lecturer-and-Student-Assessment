@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "outputDirectory": ".",
   "rewrites": [
-    { "source": "/evaluations", "destination": "/api/evaluations" }
+    { "source": "/api/:path*", "destination": "https://cu-lsa-api.vercel.app/api/:path*" },
+    { "source": "/evaluations", "destination": "https://cu-lsa-api.vercel.app/api/evaluations" }
   ],
   "headers": [
     {

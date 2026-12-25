@@ -16,3 +16,6 @@ emulator-data/
 # Cloud Functions build output
 functions/lib/
 functions/*.log
+
+.vercel
+.env*

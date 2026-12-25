@@ -1,0 +1,9 @@
+# Exclude the backend (its own Vercel project), docs and tooling from the
+# frontend deployment so the static site only ships the PWA shell.
+backend/
+docs/
+node_modules/
+.vercel/
+.git/
+.trae-html-share-packages/
+README.md
