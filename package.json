@@ -4,7 +4,7 @@
   "private": true,
   "description": "Central University lecture evaluation PWA: static shell plus the Express API hosted as a Vercel Serverless Function.",
   "engines": {
-    "node": "20.x"
+    "node": "26.x"
   },
   "dependencies": {
     "express": "^4.19.2",
