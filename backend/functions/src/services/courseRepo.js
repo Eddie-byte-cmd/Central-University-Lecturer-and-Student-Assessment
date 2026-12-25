@@ -7,7 +7,8 @@
  * always ignored on write.
  */
 
-const { admin, db } = require("../firebase");
+const { FieldValue } = require("firebase-admin/firestore");
+const { db } = require("../firebase");
 
 // Display fields an administrator may edit from the catalog UI. Server-managed
 // counters (reviews, ratingSum) are never accepted from the client.
@@ -86,8 +87,8 @@ async function createCourse(payload = {}) {
     rating: Number(payload.rating) || 0,
     reviews: Number(payload.reviews) || 0,
     ratingSum: Number(payload.ratingSum) || 0,
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
   });
   const snapshot = await ref.get();
   return toCourse(snapshot.id, snapshot.data());
@@ -100,7 +101,7 @@ async function updateCourse(courseId, patch = {}) {
   const snapshot = await ref.get();
   if (!snapshot.exists) return null;
   const fields = editableFields(patch);
-  await ref.set({ ...fields, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  await ref.set({ ...fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   const updated = await ref.get();
   return toCourse(updated.id, updated.data());
 }

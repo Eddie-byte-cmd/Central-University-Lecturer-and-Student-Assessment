@@ -26,6 +26,7 @@ const state = {
   levelFilter: "all",
   adminSearch: "",
   adminLevelFilter: "all",
+  adminDeptFilter: "all",
   adminTypeFilter: "all",
   adminStatusFilter: "all",
   adminRoleFilter: "all",
@@ -408,12 +409,18 @@ function adminAnalytics() {
 
 function adminCourses() {
   const level = state.adminLevelFilter;
+  const department = state.adminDeptFilter;
   const query = state.adminSearch.trim().toLowerCase();
   const rows = courses.filter(course =>
+    (department === "all" || course.department === department) &&
     (level === "all" || String(course.level) === level) &&
     `${course.code} ${course.name} ${course.lecturer} ${course.department}`.toLowerCase().includes(query)
   );
-  return `<div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-course-search" placeholder="Search courses or lecturers..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-course-level"><option value="all">All levels</option>${YEARS.map(value => `<option value="${value}" ${level === String(value) ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${courses.length} courses</span></div>
+  const deptTabs = [["all", "All departments"], ...DEPARTMENTS.map(value => [value, value])].map(([value, label]) =>
+    `<button class="admin-tab ${department === value ? "selected" : ""}" data-action="admin-dept" data-dept="${safe(value)}">${safe(label)}</button>`
+  ).join("");
+  return `<div class="admin-tabs" role="tablist">${deptTabs}</div>
+    <div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-course-search" placeholder="Search courses or lecturers..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-course-level"><option value="all">All levels</option>${YEARS.map(value => `<option value="${value}" ${level === String(value) ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${courses.length} courses</span></div>
     <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table><thead><tr><th>CODE</th><th>COURSE</th><th>LECTURER</th><th>DEPARTMENT</th><th>LEVEL</th><th>SCHEDULE</th><th></th></tr></thead><tbody>${rows.map(course => `<tr><td><strong>${safe(course.code)}</strong></td><td>${safe(course.name)}<small>${safe(course.room || "")}</small></td><td>${safe(course.lecturer)}</td><td><select class="catalog-select" data-action="admin-course-department" data-id="${course.id}" aria-label="Department for ${safe(course.code)}">${DEPARTMENTS.map(value => `<option value="${safe(value)}" ${course.department === value ? "selected" : ""}>${safe(value)}</option>`).join("")}</select></td><td><select class="catalog-select" data-action="admin-course-level" data-id="${course.id}" aria-label="Level for ${safe(course.code)}">${YEARS.map(value => `<option value="${value}" ${Number(course.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></td><td>${safe(course.time || "—")}</td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-course" data-id="${course.id}" aria-label="Edit ${safe(course.code)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-course" data-id="${course.id}" aria-label="Delete ${safe(course.code)}" title="Delete">×</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty-state">No courses match your filters.</td></tr>`}</tbody></table></div></section>`;
 }
 
@@ -605,6 +612,7 @@ document.addEventListener("click", event => {
   const { action, id, email } = button.dataset;
   if (action === "close-modal" && event.target === button) closeModal();
   else if (action === "admin-tab") setTab(button.dataset.tab);
+  else if (action === "admin-dept") { state.adminDeptFilter = button.dataset.dept; refresh(); }
   else if (action === "sign-out") signOut();
   else if (action === "back-to-app") window.location.href = "../../index.html";
   else if (action === "admin-back") { state.view = "admin"; refresh(); }
