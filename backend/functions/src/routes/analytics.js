@@ -7,8 +7,10 @@
  *   GET /api/analytics/summary?semester=...   - KPI rollup
  *   GET /api/analytics/reviews?semester=&type=&level=&search=&limit=
  *   GET /api/analytics/history?months=6       - monthly counts
+ *   GET /api/analytics/my-feedback?semester=  - a lecturer's own feedback
  *
- * All three require the Admin role.
+ * The first three require the Admin role; `my-feedback` requires the Lecturer
+ * role and returns only that lecturer's anonymous, aggregated rows.
  */
 
 const express = require("express");
@@ -17,10 +19,12 @@ const { requireRole } = require("../middleware/auth");
 const { semesterRange } = require("../services/semester");
 const { warmSemesters } = require("../services/semesterStore");
 const { listEvaluations } = require("../services/evaluationService");
+const { buildLecturerFeedback } = require("../services/lecturerFeedback");
 const { ROLES, ANALYTICS_SCAN_LIMIT } = require("../config");
 
 const router = express.Router();
 const adminOnly = requireRole(ROLES.ADMIN);
+const lecturerOnly = requireRole(ROLES.LECTURER);
 
 async function fetchForSemester(semesterName) {
   await warmSemesters();
@@ -137,6 +141,20 @@ router.get("/api/analytics/history", adminOnly, async (req, res, next) => {
     }
 
     res.status(200).json({ months: buckets, generatedAt: new Date().toISOString() });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// A signed-in lecturer's own anonymous feedback. Rows are attributed by the
+// course's lecturer name, resolved from the lecturer's stored profile.
+router.get("/api/analytics/my-feedback", lecturerOnly, async (req, res, next) => {
+  try {
+    const semester = req.query.semester ? String(req.query.semester) : null;
+    const profile = await db.collection("users").doc(req.user.uid).get();
+    const lecturerName = (profile.exists && profile.data().name) || req.user.email || "";
+    const reviews = await fetchForSemester(semester);
+    res.status(200).json(buildLecturerFeedback({ rows: reviews, lecturerName, semester }));
   } catch (error) {
     next(error);
   }

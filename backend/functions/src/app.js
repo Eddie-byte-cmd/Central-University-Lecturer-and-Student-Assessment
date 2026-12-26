@@ -17,6 +17,7 @@
  *   GET  /api/analytics/summary
  *   GET  /api/analytics/reviews
  *   GET  /api/analytics/history
+ *   GET  /api/analytics/my-feedback   <- lecturer only
  */
 
 const express = require("express");
