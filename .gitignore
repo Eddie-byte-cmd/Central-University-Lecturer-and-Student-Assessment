@@ -6,6 +6,9 @@ node_modules/
 .env.*
 !.env.example
 
+# GitHub CLI local config (may hold auth tokens)
+.gh/
+
 # Firebase CLI / emulator local state
 .firebase/
 *-debug.log
