@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * One-off catalog update: replaces the placeholder IT level-300 courses with
- * the real ones, against the LIVE catalog, by signing in through the deployed
- * REST API. No credentials are stored in this file - read from the environment.
+ * One-off catalog update: replaces the placeholder IT and Computer Science
+ * level-300 courses with the real timetable entries, against the LIVE catalog,
+ * by signing in through the deployed REST API. No credentials are stored in
+ * this file - they are read from the environment.
  *
  * PowerShell:
  *   $env:ADMIN_EMAIL="you@central.edu.gh"
  *   $env:ADMIN_PASSWORD="your-password"
- *   node backend/functions/scripts/update-it-courses.mjs
+ *   node backend/functions/scripts/update-level300-courses.mjs
  *
  * Optional: $env:API_BASE="https://cu-lsa.vercel.app" (default).
  */
@@ -16,16 +17,24 @@ const API_BASE = (process.env.API_BASE || "https://cu-lsa.vercel.app").replace(/
 const EMAIL = process.env.ADMIN_EMAIL;
 const PASSWORD = process.env.ADMIN_PASSWORD;
 
-// The old placeholder IT level-300 courses to retire.
-const REMOVE = ["it302", "it305", "it307", "it309", "it311"];
+// The old placeholder level-300 courses to retire (IT and Computer Science).
+const REMOVE = ["it302", "it305", "it307", "it309", "it311", "cs301", "cs308"];
 
-// The real IT level-300 courses. `id` is derived from the code server-side.
+// The real level-300 courses. `id` is derived from the code server-side.
 const CREATE = [
+  // Information Technology
   { code: "ITEC301", name: "Human-Computer Interaction", lecturer: "Dr. Seth Alornyo", department: "Information Technology", level: 300, room: "", time: "Thu · 3:00 PM – 5:00 PM", day: "Thursday", color: "mint" },
   { code: "ITEC303", name: "Software Engineering", lecturer: "Dr. Kingsford Obeng Kwakye", department: "Information Technology", level: 300, room: "", time: "Thu · 10:00 AM – 12:00 PM", day: "Thursday", color: "peach" },
   { code: "ITEC305", name: "Information Systems Project Management", lecturer: "Dr. Kingsford Obeng Kwakye", department: "Information Technology", level: 300, room: "", time: "Thu · 12:00 PM – 2:00 PM", day: "Thursday", color: "lavender" },
   { code: "ITEC311", name: "Advance Web Programming", lecturer: "Mr. Frimpong Bill Kissi", department: "Information Technology", level: 300, room: "", time: "Fri · 9:00 AM – 11:00 AM", day: "Friday", color: "blue" },
-  { code: "ITEC313", name: "Cloud Computing and Communication", lecturer: "Mr. Charles Fomevor", department: "Information Technology", level: 300, room: "", time: "Wed · 12:30 PM – 3:00 PM", day: "Wednesday", color: "rose" }
+  { code: "ITEC313", name: "Cloud Computing and Communication", lecturer: "Mr. Charles Fomevor", department: "Information Technology", level: 300, room: "", time: "Wed · 12:30 PM – 3:00 PM", day: "Wednesday", color: "rose" },
+  // Computer Science
+  { code: "COMP301", name: "Data Structure & Algorithm", lecturer: "Mr. Emmanuel Kyei", department: "Computer Science", level: 300, room: "", time: "Wed · 12:00 PM – 2:00 PM", day: "Wednesday", color: "mint" },
+  { code: "COMP303", name: "Operating System", lecturer: "Mr. Prince Modey", department: "Computer Science", level: 300, room: "", time: "Mon · 9:00 AM – 11:00 AM", day: "Monday", color: "peach" },
+  { code: "COMP305", name: "Artificial Intelligence", lecturer: "Dr. George K. Agordzo", department: "Computer Science", level: 300, room: "", time: "Fri · 2:00 PM – 4:00 PM", day: "Friday", color: "lavender" },
+  { code: "COMP309", name: "Intro. to Web Technology", lecturer: "Dr. Nana Baah Gyan", department: "Computer Science", level: 300, room: "", time: "Tue · 7:00 AM – 10:00 AM", day: "Tuesday", color: "blue" },
+  { code: "COMP311", name: "Programming Languages", lecturer: "Mr. Justice Williams Asare", department: "Computer Science", level: 300, room: "", time: "Mon · 2:00 PM – 5:00 PM", day: "Monday", color: "rose" },
+  { code: "COMP321", name: "Numerical Methods", lecturer: "Mr. Frederick Gardiner", department: "Computer Science", level: 300, room: "", time: "Tue · 11:00 AM – 2:00 PM", day: "Tuesday", color: "mint" }
 ];
 
 const idFor = (code) => String(code).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
