@@ -115,6 +115,9 @@ const registerSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   role: z.enum(["Student", "Lecturer", "Admin"]),
   department: z.string().max(120).optional().default(""),
+  // Year of study, chosen by the student at sign-up. Validated against LEVELS
+  // in the route; lecturers and admins leave it unset.
+  level: z.coerce.number().int().optional(),
   school: z.string().max(160).optional().default("")
 });
 

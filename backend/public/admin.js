@@ -1,6 +1,6 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
-import { hasBackend, getToken, clearSession, me, createCourse, updateCourse, deleteCourse } from "../../api.js";
+import { hasBackend, getToken, clearSession, me, getCourses, createCourse, updateCourse, deleteCourse } from "../../api.js";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -165,6 +165,21 @@ function applyAdminOverrides() {
   if (savedModeration && typeof savedModeration === "object") state.moderation = savedModeration;
   const savedCourses = adminStore.read(ADMIN_KEYS.courses, null);
   if (Array.isArray(savedCourses) && savedCourses.length) courses.splice(0, courses.length, ...savedCourses);
+}
+
+// Replaces the bundled sample catalog with the shared backend catalog so every
+// admin edit works against the same courses the student and lecturer see.
+async function loadCatalog() {
+  if (!hasBackend() || !getToken()) return;
+  try {
+    const data = await getCourses();
+    if (data && Array.isArray(data.courses) && data.courses.length) {
+      courses.splice(0, courses.length, ...data.courses);
+      adminStore.write(ADMIN_KEYS.courses, courses);
+    }
+  } catch (error) {
+    console.warn("Shared course catalog unavailable; using the bundled sample.", error);
+  }
 }
 
 async function loadReviews() {
@@ -383,6 +398,18 @@ function changeCourseDepartment(course, department) {
   syncCatalog("update", course);
 }
 
+// Assigns a different lecturer to a course and mirrors the change to the catalog.
+function changeCourseLecturer(course, lecturer) {
+  const name = String(lecturer || "").trim();
+  if (!course || !name || course.lecturer === name) return;
+  course.lecturer = name;
+  course.initials = initials(name);
+  saveCatalog();
+  refresh();
+  toast(`${course.code} lecturer set to ${name}.`);
+  syncCatalog("update", course);
+}
+
 function adminAnalytics() {
   const currentReviews = semesterReviews();
   const rated = currentReviews.filter(review => Number(review.rating) > 0);
@@ -421,7 +448,7 @@ function adminCourses() {
   ).join("");
   return `<div class="admin-tabs" role="tablist">${deptTabs}</div>
     <div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-course-search" placeholder="Search courses or lecturers..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-course-level"><option value="all">All levels</option>${YEARS.map(value => `<option value="${value}" ${level === String(value) ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${courses.length} courses</span></div>
-    <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table><thead><tr><th>CODE</th><th>COURSE</th><th>LECTURER</th><th>DEPARTMENT</th><th>LEVEL</th><th>SCHEDULE</th><th></th></tr></thead><tbody>${rows.map(course => `<tr><td><strong>${safe(course.code)}</strong></td><td>${safe(course.name)}<small>${safe(course.room || "")}</small></td><td>${safe(course.lecturer)}</td><td><select class="catalog-select" data-action="admin-course-department" data-id="${course.id}" aria-label="Department for ${safe(course.code)}">${DEPARTMENTS.map(value => `<option value="${safe(value)}" ${course.department === value ? "selected" : ""}>${safe(value)}</option>`).join("")}</select></td><td><select class="catalog-select" data-action="admin-course-level" data-id="${course.id}" aria-label="Level for ${safe(course.code)}">${YEARS.map(value => `<option value="${value}" ${Number(course.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></td><td>${safe(course.time || "—")}</td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-course" data-id="${course.id}" aria-label="Edit ${safe(course.code)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-course" data-id="${course.id}" aria-label="Delete ${safe(course.code)}" title="Delete">×</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty-state">No courses match your filters.</td></tr>`}</tbody></table></div></section>`;
+    <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table><thead><tr><th>CODE</th><th>COURSE</th><th>LECTURER</th><th>DEPARTMENT</th><th>LEVEL</th><th>SCHEDULE</th><th></th></tr></thead><tbody>${rows.map(course => `<tr><td><strong>${safe(course.code)}</strong></td><td>${safe(course.name)}<small>${safe(course.room || "")}</small></td><td><input class="catalog-input" data-action="admin-course-lecturer" data-id="${course.id}" value="${safe(course.lecturer)}" aria-label="Lecturer for ${safe(course.code)}" placeholder="Lecturer name"></td><td><select class="catalog-select" data-action="admin-course-department" data-id="${course.id}" aria-label="Department for ${safe(course.code)}">${DEPARTMENTS.map(value => `<option value="${safe(value)}" ${course.department === value ? "selected" : ""}>${safe(value)}</option>`).join("")}</select></td><td><select class="catalog-select" data-action="admin-course-level" data-id="${course.id}" aria-label="Level for ${safe(course.code)}">${YEARS.map(value => `<option value="${value}" ${Number(course.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></td><td>${safe(course.time || "—")}</td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-course" data-id="${course.id}" aria-label="Edit ${safe(course.code)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-course" data-id="${course.id}" aria-label="Delete ${safe(course.code)}" title="Delete">×</button></td></tr>`).join("") || `<tr><td colspan="7" class="empty-state">No courses match your filters.</td></tr>`}</tbody></table></div></section>`;
 }
 
 function adminReviews() {
@@ -676,6 +703,10 @@ document.addEventListener("change", event => {
     changeCourseDepartment(courses.find(course => course.id === event.target.dataset.id), event.target.value);
     return;
   }
+  if (event.target.dataset.action === "admin-course-lecturer") {
+    changeCourseLecturer(courses.find(course => course.id === event.target.dataset.id), event.target.value);
+    return;
+  }
   if (id === "admin-tab-select") { setTab(event.target.value); return; }
   if (event.target.classList.contains("admin-search")) return;
   if (id === "semester-select") { state.selectedSemester = event.target.value; refresh(); toast(`Showing ${event.target.value} semester summary.`); return; }
@@ -707,6 +738,7 @@ async function boot() {
     return;
   }
   setUser(user.name, user.role, user.email || "");
+  await loadCatalog();
   app.hidden = false;
   refresh();
 }

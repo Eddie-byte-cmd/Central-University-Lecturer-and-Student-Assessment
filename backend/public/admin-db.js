@@ -7,7 +7,7 @@ const LOGIN_LIMIT = 200;
 
 // Emails that are always administrators. Their password is still verified by
 // the backend on sign-in.
-const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh"];
+const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh", "int24010251@central.edu.gh"];
 
 const read = (key, fallback) => {
   try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }

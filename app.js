@@ -9,7 +9,7 @@ import {
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth } from "./auth.js?v=36";
+import { mountAuth } from "./auth.js?v=37";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -58,12 +58,12 @@ async function loadReviews() {
   }
 }
 
-function setUser(name, role, email, department = "") {
-  state.currentUser = { name, role, email, department };
+function setUser(name, role, email, department = "", level = null) {
+  state.currentUser = { name, role, email, department, level };
   localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = role === "Student" && department
-    ? department
+    ? (level ? `${department} · Level ${level}` : department)
     : `${role} account`;
   document.querySelector(".avatar").textContent = initials(name);
   document.querySelector(".top-avatar").textContent = initials(name);
@@ -97,7 +97,8 @@ async function restoreSession() {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
       email: profile.email || "",
-      department: profile.department || ""
+      department: profile.department || "",
+      level: profile.level || null
     };
     localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   } catch (error) {
@@ -178,17 +179,20 @@ function render() {
 
 function studentView() {
   const department = state.currentUser.department || "Information Technology";
-  const departmentCourses = courses.filter(course => course.department === department);
+  const level = state.currentUser.level || null;
+  // Students see only the courses for their own department and year of study.
+  const departmentCourses = courses.filter(course => course.department === department && (!level || course.level === level));
   const coursesPending = departmentCourses.filter(course => course.status !== "Evaluated").length;
   const queuedReviews = state.reviews.filter(review => !review.synced);
-  return `${header("MONDAY, NOVEMBER 23, 2026", `Good morning, ${safe(state.currentUser.name.split(" ")[0])}`, `School of Engineering and Technology · ${department}`, `<button class="button button-outline" data-action="quick-launch">${icon("plus")} Quick evaluate</button>`)}
+  const levelLabel = level ? ` · Level ${level}` : "";
+  return `${header("MONDAY, NOVEMBER 23, 2026", `Good morning, ${safe(state.currentUser.name.split(" ")[0])}`, `School of Engineering and Technology · ${department}${levelLabel}`, `<button class="button button-outline" data-action="quick-launch">${icon("plus")} Quick evaluate</button>`)}
     ${queuedReviews.length ? `<div class="offline-notice"><div><strong>Saved Offline — Will Sync Automatically</strong><small>${queuedReviews.length} evaluation${queuedReviews.length === 1 ? "" : "s"} safely stored on this device.</small></div></div>` : ""}
     <section class="student-hero">
       <div class="hero-copy"><span class="hero-label"><span class="live-dot"></span> SEMESTER 1 · 2026/27</span><h2>A better class<br>starts with <span class="hero-accent">your voice.</span></h2><p>Share what worked, what didn't, and help your lecturers shape the next great lecture.</p><button class="button button-light" data-action="scroll-courses">Explore my courses <span>↓</span></button></div>
       <span class="hero-emblem" aria-hidden="true"><img src="./Images/CU.png" alt=""></span>
     </section>
     <section class="stat-row student-stats">
-      <article class="mini-stat"><div><span>MY COURSES</span><strong>${departmentCourses.length}</strong></div><small>${department}</small></article>
+      <article class="mini-stat"><div><span>MY COURSES</span><strong>${departmentCourses.length}</strong></div><small>${department}${levelLabel}</small></article>
       <article class="mini-stat"><div><span>TO EVALUATE</span><strong>${coursesPending}</strong></div><small class="status-text">Your feedback is needed</small></article>
     </section>
     <section class="section-block" id="my-courses"><div class="section-heading"><div><div class="eyebrow">YOUR LEARNING</div><h2>Courses this semester</h2></div><button class="text-button" data-action="all-courses">View all courses ${icon("arrow")}</button></div>
@@ -376,8 +380,8 @@ const auth = mountAuth({
     Lecturer: "./backend/public/lecturer.html",
     Admin: "./backend/public/admin-entry.html"
   },
-  onAuthenticated: async ({ name, role, email, department }, { mode, demo }) => {
-    setUser(name, role, email, department);
+  onAuthenticated: async ({ name, role, email, department, level }, { mode, demo }) => {
+    setUser(name, role, email, department, level);
     if (!demo) await loadCourses();
     setView("student");
     toast(demo ? "Signed in to the local demo workspace." : (mode === "Sign up" ? "Account created — you are signed in." : "Welcome back."));
@@ -437,7 +441,7 @@ async function boot() {
     render();
     window.setTimeout(auth.openGate, 500);
   } else {
-    setUser(state.currentUser.name, state.currentUser.role, state.currentUser.email || "", state.currentUser.department || "");
+    setUser(state.currentUser.name, state.currentUser.role, state.currentUser.email || "", state.currentUser.department || "", state.currentUser.level || null);
     setView("student");
   }
   if ("serviceWorker" in navigator) {

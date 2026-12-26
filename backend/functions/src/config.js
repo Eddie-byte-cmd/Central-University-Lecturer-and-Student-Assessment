@@ -19,6 +19,9 @@ const SCHOOL_NAME = "School of Engineering and Technology";
 
 const DEPARTMENTS = ["Information Technology", "Computer Science", "Civil Engineering"];
 
+// Year-of-study levels a course (and a student) can belong to.
+const LEVELS = [100, 200, 300, 400];
+
 const ROLES = { STUDENT: "Student", LECTURER: "Lecturer", ADMIN: "Admin" };
 
 // Roles a visitor may self-register, including Administrator. Emails listed in
@@ -28,7 +31,7 @@ const SELF_REGISTER_ROLES = [ROLES.STUDENT, ROLES.LECTURER, ROLES.ADMIN];
 // Emails that are always administrators, regardless of ADMIN_EMAILS. They skip
 // the local approval queue but still authenticate with the password stored in
 // Firebase Auth.
-const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh"];
+const PRIVILEGED_ADMIN_EMAILS = ["edwardkwameadomamissah@central.edu.gh", "int24010251@central.edu.gh"];
 
 // Default password assigned to every approved account by the seed script, and
 // enforced across existing accounts. Override with DEFAULT_PASSWORD.
@@ -87,6 +90,7 @@ module.exports = {
   SCHOOL_EMAIL_DOMAIN: (process.env.SCHOOL_EMAIL_DOMAIN || "central.edu.gh").toLowerCase(),
   SCHOOL_NAME,
   DEPARTMENTS,
+  LEVELS,
   ROLES,
   SELF_REGISTER_ROLES,
   STUDENT_QUESTION_KEYS,

@@ -28,6 +28,7 @@ async function optionalAuth(req, res, next) {
       email: decoded.email || null,
       role: decoded.role || null,
       department: decoded.department || null,
+      level: decoded.level ? Number(decoded.level) : null,
       claims: decoded
     };
   } catch (error) {
@@ -37,14 +38,20 @@ async function optionalAuth(req, res, next) {
   return next();
 }
 
-/** Loads the Firestore profile and merges role/department if claims lack them. */
+/**
+ * Loads the Firestore profile and merges role/department/level from it.
+ *
+ * The stored profile wins over the token's claims: a role can change
+ * server-side (for example a privileged address promoted at sign-in), and the
+ * ID token already issued still carries the old claims until it is refreshed.
+ */
 async function hydrateProfile(user) {
-  if (user.role && user.department) return user;
   const snapshot = await db.collection("users").doc(user.uid).get();
   if (snapshot.exists) {
     const profile = snapshot.data();
-    user.role = user.role || profile.role || null;
-    user.department = user.department || profile.department || null;
+    if (profile.role) user.role = profile.role;
+    if (profile.department !== undefined) user.department = profile.department;
+    if (profile.level) user.level = Number(profile.level);
     user.disabled = Boolean(profile.disabled);
   }
   return user;

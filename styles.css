@@ -468,6 +468,9 @@ body { font-size: 19px; }
 /* Inline catalog editors (Courses table) */
 .catalog-select { max-width: 190px; border: 1px solid #e8e8ed; border-radius: 7px; padding: 6px 8px; font-size: 13px; font-weight: 600; background: #fff; color: #6b6c76; cursor: pointer; transition: .16s ease; }
 .catalog-select:hover { border-color: rgba(200,30,43,.25); color: var(--crimson); }
+.catalog-input { width: 100%; min-width: 120px; max-width: 190px; border: 1px solid #e8e8ed; border-radius: 7px; padding: 6px 8px; font-size: 13px; font-weight: 600; background: #fff; color: #6b6c76; transition: .16s ease; }
+.catalog-input:hover { border-color: rgba(200,30,43,.25); }
+.catalog-input:focus { outline: none; border-color: var(--crimson); color: #1d1d22; background: #fff; }
 
 .role-badge, .status-badge { display: inline-block; padding: 4px 9px; border-radius: 20px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .role-badge.admin { color: #a61c27; background: #fbe9ea; }

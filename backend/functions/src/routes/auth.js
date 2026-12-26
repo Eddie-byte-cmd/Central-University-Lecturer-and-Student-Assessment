@@ -25,6 +25,7 @@ const {
   SCHOOL_EMAIL_DOMAIN,
   SCHOOL_NAME,
   DEPARTMENTS,
+  LEVELS,
   ROLES,
   WEB_API_KEY,
   AUTH_EMULATOR,
@@ -62,7 +63,7 @@ router.post("/api/auth/register", async (req, res, next) => {
     const parsed = validateRegistration(req.body);
     if (!parsed.ok) throw ApiError.validation("Registration payload failed validation.", parsed.errors);
 
-    const { email, password, name, role, department, school } = parsed.value;
+    const { email, password, name, role, department, school, level } = parsed.value;
     const normalisedEmail = email.toLowerCase();
     // Students and admins stay on the school domain; lecturers may register
     // with any email address, including their Central University one.
@@ -74,6 +75,15 @@ router.post("/api/auth/register", async (req, res, next) => {
       ]);
     }
 
+    // Students choose their year of study at sign-up; it drives which courses
+    // the student portal shows. Lecturers and admins have no level.
+    const studentLevel = role === ROLES.STUDENT ? Number(level) : null;
+    if (role === ROLES.STUDENT && !LEVELS.includes(studentLevel)) {
+      throw ApiError.validation("A valid level is required for students.", [
+        { field: "level", code: "INVALID_LEVEL", message: `Choose one of: ${LEVELS.join(", ")}.` }
+      ]);
+    }
+
     const isAdminEmail = ADMIN_EMAILS.map((value) => value.toLowerCase()).includes(normalisedEmail);
 
     const profile = {
@@ -82,6 +92,7 @@ router.post("/api/auth/register", async (req, res, next) => {
       name: name || deriveName(normalisedEmail),
       role: isAdminEmail ? ROLES.ADMIN : role,
       department: role === ROLES.STUDENT ? department : "",
+      level: studentLevel,
       school: school || SCHOOL_NAME,
       disabled: false
     };
@@ -104,7 +115,7 @@ router.post("/api/auth/register", async (req, res, next) => {
     }
 
     try {
-      await auth.setCustomUserClaims(userRecord.uid, { role: profile.role, department: profile.department });
+      await auth.setCustomUserClaims(userRecord.uid, { role: profile.role, department: profile.department, level: profile.level });
       await db
         .collection("users")
         .doc(userRecord.uid)
@@ -119,7 +130,8 @@ router.post("/api/auth/register", async (req, res, next) => {
       uid: userRecord.uid,
       email: profile.email,
       role: profile.role,
-      department: profile.department
+      department: profile.department,
+      level: profile.level
     });
   } catch (error) {
     next(error);
@@ -161,12 +173,28 @@ router.post("/api/auth/login", async (req, res, next) => {
     // Resolve the role so the client can route the session. Claims are the
     // source of truth for every account type.
     let role = ROLES.STUDENT;
+    let level = null;
     let name = null;
     try {
       const record = await auth.getUser(data.localId);
       const claims = record.customClaims || {};
       if (claims.role) role = claims.role;
+      if (claims.level) level = Number(claims.level);
       name = record.displayName || null;
+
+      // Privileged addresses (see ADMIN_EMAILS / PRIVILEGED_ADMIN_EMAILS) are
+      // always administrators. Promote on sign-in so an account created before
+      // it was listed gains admin access without re-seeding the database.
+      const isAdminEmail = ADMIN_EMAILS.map((value) => value.toLowerCase()).includes(normalisedEmail);
+      if (isAdminEmail && role !== ROLES.ADMIN) {
+        role = ROLES.ADMIN;
+        level = null;
+        await auth.setCustomUserClaims(record.uid, { role: ROLES.ADMIN, department: "" });
+        await db
+          .collection("users")
+          .doc(record.uid)
+          .set({ role: ROLES.ADMIN, department: "", level: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
     } catch (error) {
       console.error("Could not load sign-in profile:", error && error.message ? error.message : error);
     }
@@ -182,6 +210,7 @@ router.post("/api/auth/login", async (req, res, next) => {
       localId: data.localId,
       email: data.email,
       role,
+      level,
       name
     });
   } catch (error) {
@@ -269,6 +298,7 @@ router.get("/api/auth/me", requireAuth, async (req, res, next) => {
       email: req.user.email,
       role: req.user.role,
       department: req.user.department || "",
+      level: req.user.level || null,
       name: profile.name || null,
       school: profile.school || SCHOOL_NAME
     });

@@ -1,8 +1,8 @@
-const CACHE_NAME = "central-evaluation-v24";
+const CACHE_NAME = "central-evaluation-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=45",
+  "./styles.css?v=46",
   "./app.js?v=21",
   "./api.js",
   "./data.js",
