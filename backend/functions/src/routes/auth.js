@@ -190,10 +190,22 @@ router.post("/api/auth/login", async (req, res, next) => {
         role = ROLES.ADMIN;
         level = null;
         await auth.setCustomUserClaims(record.uid, { role: ROLES.ADMIN, department: "" });
-        await db
-          .collection("users")
-          .doc(record.uid)
-          .set({ role: ROLES.ADMIN, department: "", level: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      }
+
+      // GET /api/auth/me reports the stored profile, and that is what the
+      // faculty dashboard gates on. Keep the profile in step with the role
+      // resolved here so a successful sign-in is never bounced straight back to
+      // the sign-in page by a profile that drifted from the claims. Privilege is
+      // only ever raised here, never lowered.
+      if (role === ROLES.ADMIN) {
+        const ref = db.collection("users").doc(record.uid);
+        const snapshot = await ref.get();
+        if (!snapshot.exists || snapshot.data().role !== ROLES.ADMIN) {
+          await ref.set(
+            { role: ROLES.ADMIN, department: "", level: null, updatedAt: FieldValue.serverTimestamp() },
+            { merge: true }
+          );
+        }
       }
     } catch (error) {
       console.error("Could not load sign-in profile:", error && error.message ? error.message : error);

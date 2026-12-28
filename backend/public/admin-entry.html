@@ -221,7 +221,17 @@
         try {
           const session = await login(email, password);
           setSession(session);
-          const role = session.role;
+          // Confirm with the endpoint the dashboard gates on, so the sign-in
+          // page routes on the same role the dashboard will enforce. Without
+          // this the session role and the stored profile can disagree, which
+          // showed as "Welcome back", a reload, and the sign-in form again.
+          let role = session.role;
+          try {
+            const profile = await me();
+            if (profile && profile.role) role = profile.role;
+          } catch (error) {
+            console.warn("Could not confirm the sign-in role; using the session role.", error);
+          }
           if (role !== "Admin") {
             clearSession();
             toast(`That account is registered as a ${String(role).toLowerCase()}. Opening the ${String(role).toLowerCase()} portal.`, "error");
