@@ -1,4 +1,4 @@
-const CACHE_NAME = "central-evaluation-v25";
+const CACHE_NAME = "central-evaluation-v26";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -29,6 +29,10 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // API responses are per-session (see the role in /api/auth/me), so they are
+  // never cached — a cached reply replayed after sign-in reported the previous
+  // role and bounced the faculty portal back to the student portal.
+  if (url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).then(response => {
       const copy = response.clone();

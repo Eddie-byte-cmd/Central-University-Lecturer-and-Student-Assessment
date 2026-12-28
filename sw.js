@@ -1,4 +1,4 @@
-const CACHE_NAME = "central-evaluation-v59";
+const CACHE_NAME = "central-evaluation-v60";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -31,6 +31,13 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // The API is never cached or intercepted. Its responses are per-session —
+  // /api/auth/me carries the signed-in role — so a cached reply replayed after
+  // sign-in reported the previous role and bounced the faculty portal back to
+  // the student portal. Letting these requests reach the network also means an
+  // authentication header change is never served a stale body.
+  if (url.pathname.startsWith("/api/")) return;
 
   // Navigations and code (JS/CSS/HTML) are network-first so a redeploy is never
   // masked by a stale cache — a stale module would break the ES-module imports.
