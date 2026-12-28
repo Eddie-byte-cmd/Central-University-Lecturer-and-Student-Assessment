@@ -78,10 +78,13 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
   }
 
   function openLogin(role, mode = "Sign in") {
+    // Department and year of study are asked in both modes: the student portal
+    // filters the course list by them, so a returning student states them on
+    // sign-in as well, not only when creating the account.
     const departmentFields = role === "Student"
       ? `<label>School<select name="school" required><option value="School of Engineering and Technology">School of Engineering and Technology</option></select></label>
          <label>Department<select name="department" required><option value="">Select department</option><option value="Information Technology">Information Technology</option><option value="Computer Science">Computer Science</option><option value="Civil Engineering">Civil Engineering</option></select></label>
-         ${mode === "Sign up" ? `<label>Level<select name="level" required><option value="">Select level</option><option value="100">Level 100</option><option value="200">Level 200</option><option value="300">Level 300</option><option value="400">Level 400</option></select></label>` : ""}`
+         <label>Level<select name="level" required><option value="">Select level</option><option value="100">Level 100</option><option value="200">Level 200</option><option value="300">Level 300</option><option value="400">Level 400</option></select></label>`
       : "";
     // The name field is shown for both modes so a visitor can enter their name
     // when signing in; it is only mandatory when creating an account.
@@ -93,7 +96,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
     // sign up with any email address, including their school one.
     const schoolEmailOnly = role === "Student";
     const subtitle = schoolEmailOnly
-      ? "Use your school email and select your department."
+      ? "Use your school email and select your department and level."
       : "Sign in or create an account with any email address.";
     const hint = hasBackend()
       ? (schoolEmailOnly ? "Use your Central University email and password." : "Use your email address and password.")
@@ -129,9 +132,9 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
       const isSignUp = mode === "Sign up";
       if (role === "Student" && !/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
       if (isSignUp && role === "Student" && !data.get("department")) { notify("Please select your department.", "error"); return; }
-      if (isSignUp && role === "Student" && !data.get("level")) { notify("Please select your level.", "error"); return; }
+      if (role === "Student" && !data.get("level")) { notify("Please select your level.", "error"); return; }
       const department = role === "Student" ? data.get("department") : "";
-      const level = isSignUp && role === "Student" ? Number(data.get("level")) : undefined;
+      const level = role === "Student" && data.get("level") ? Number(data.get("level")) : undefined;
       const name = String(data.get("fullName") || deriveName(email)).trim();
 
       if (!hasBackend()) {
@@ -159,7 +162,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
         await progress.finish();
         await pulseConfirm(submitButton, mode);
         closeModal();
-        await onAuthenticated({ name: session.name || name, role: signedInRole, email: session.email || email, department, level: session.level || level }, { mode, demo: false });
+        await onAuthenticated({ name: session.name || name, role: signedInRole, email: session.email || email, department, level: level || session.level }, { mode, demo: false });
       } catch (error) {
         progress.cancel();
         console.error("Authentication failed.", error);
