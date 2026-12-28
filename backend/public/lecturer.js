@@ -144,11 +144,49 @@ function lecturerView() {
   const levelAvg = average(relevant.map(review => review.rating));
   return `${header("TEACHING INSIGHTS", "A clearer view of your classroom.", "Reflect on the moments that move learning forward.", `<button class="button button-outline" data-action="switch-account">↗ Switch account</button>`)}
     <section class="lecturer-banner"><div class="lecturer-banner-copy"><span class="hero-label"><span class="live-dot"></span> YOUR TEACHING SPACE</span><h2>Every perspective<br>helps us <span class="hero-accent">grow.</span></h2><p>Thoughtful, anonymous feedback gives you a clearer picture of how your students are learning.</p></div></section>
-    <section class="section-block lecturer-section"><div class="section-heading"><div><div class="eyebrow">YOUR COURSES</div><h2>Classroom reflections</h2></div><div class="lecturer-controls"><label class="select-wrap">${icon("filter")}<select id="lecturer-course-select"><option value="">Choose a course</option>${levelCourses.map(course=>`<option value="${course.id}" ${state.selectedCourseId===course.id?"selected":""}>${course.code} · ${course.name}</option>`).join("")}</select></label><span class="privacy-inline">Anonymous & aggregated</span></div></div>
+    <section class="section-block lecturer-section"><div class="section-heading"><div><div class="eyebrow">YOUR COURSES</div><h2>Classroom reflections</h2></div><div class="lecturer-controls">${courseSearchMarkup()}<span class="privacy-inline">Anonymous & aggregated</span></div></div>
       <div class="level-tabs">${[100,200,300,400].map(level => `<button class="level-tab ${state.selectedLevel === level ? "selected" : ""}" data-action="level" data-level="${level}">Level ${level}</button>`).join("")}</div>
       <div class="lecturer-summary"><div class="summary-label">LEVEL ${state.selectedLevel} · THIS SEMESTER</div><div><strong>${relevant.length ? levelAvg : "—"}</strong><span>${stars(Number(levelAvg))}</span><small>${relevant.length ? `${relevant.length} anonymized class reviews` : "No class feedback yet"}</small></div><div class="summary-trend">${state.selectedLevel === 300 ? "↑ 0.3" : "Steady"}<small>from last month</small></div></div>
       ${levelCourses.length ? `<div class="lecturer-course-list">${levelCourses.map(course => `<article class="lecturer-course"><div class="lecturer-course-copy"><div class="course-code">${course.code} <span>·</span> ${course.level}</div><h3>${course.name}</h3><p>${course.reviews} responses this semester · ${stars(course.rating)} <b>${course.rating.toFixed(1)}</b></p></div><div class="lecturer-course-actions"><button class="button button-outline small-button" data-action="class-summary" data-id="${course.id}">Weekly summary</button><button class="button button-primary small-button" data-action="class-evaluate" data-id="${course.id}">Evaluate class ${icon("arrow")}</button></div></article>`).join("")}</div>` : `<div class="empty-state">No courses assigned at Level ${state.selectedLevel} yet.</div>`}
     </section><section class="section-block"><div class="section-heading"><div><div class="eyebrow">WEEKLY SNAPSHOT</div><h2>What your students are saying</h2></div><span class="trend-note positive-text">↑ 8% engagement this week</span></div><div class="weekly-card"><div class="weekly-copy"><div><h3>Students are responding to real-world examples</h3><p>Across your classes, practical examples and discussion are helping ideas stick.</p></div></div><div class="weekly-bars">${[40,66,54,78,60,92,72].map((height,index)=>`<span style="height:${height}%"><i>${["M","T","W","T","F","S","S"][index]}</i></span>`).join("")}</div></div></section>`;
+}
+
+// Free-text course search so a lecturer can jump straight to a class by typing
+// its code or name instead of scrolling a dropdown. Matches span every level so
+// the level tab never hides the course being looked for; picking a result
+// switches the level tab to that course's level to keep the view consistent.
+function courseSearchMarkup() {
+  return `<div class="course-search" data-course-search><label class="search-box">${icon("search")}<input id="lecturer-course-search" type="text" placeholder="Search your courses" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="course-search-results" aria-autocomplete="list" aria-label="Search your courses"><button type="button" class="course-search-clear" data-action="course-search-clear" aria-label="Clear course search" hidden>×</button></label><div class="course-search-results" id="course-search-results" role="listbox" aria-label="Matching courses" hidden></div></div>`;
+}
+
+function courseMatches(term) {
+  const query = term.trim().toLowerCase();
+  if (!query) return [];
+  return courses
+    .filter(course => `${course.code} ${course.name}`.toLowerCase().includes(query))
+    .slice(0, 8);
+}
+
+function renderCourseResults(term) {
+  const input = document.querySelector("#lecturer-course-search");
+  const box = document.querySelector("#course-search-results");
+  if (!input || !box) return;
+  const clearButton = document.querySelector(".course-search-clear");
+  if (clearButton) clearButton.hidden = !term;
+  if (!term.trim()) { box.hidden = true; box.innerHTML = ""; input.setAttribute("aria-expanded", "false"); return; }
+  const matches = courseMatches(term);
+  box.innerHTML = matches.length
+    ? matches.map(course => `<button type="button" class="course-search-option" role="option" data-action="course-search-pick" data-id="${course.id}"><strong>${safe(course.code)}</strong><span>${safe(course.name)}</span><small>Level ${course.level}</small></button>`).join("")
+    : `<p class="course-search-empty">No courses match “${safe(term.trim())}”.</p>`;
+  box.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+}
+
+function closeCourseSearch() {
+  const input = document.querySelector("#lecturer-course-search");
+  const box = document.querySelector("#course-search-results");
+  if (box) { box.hidden = true; box.innerHTML = ""; }
+  if (input) input.setAttribute("aria-expanded", "false");
 }
 
 function evaluationModal(course) {
@@ -282,15 +320,40 @@ document.addEventListener("click", event => {
     form.querySelector("#rating-label").textContent = ["","Poor","Fair","Good","Very good","Excellent"][value];
   }
   else if (action === "level") { state.selectedLevel=Number(button.dataset.level);state.selectedCourseId="";render(); }
+  else if (action === "course-search-pick") {
+    const course = courses.find(item => item.id === id);
+    if (course) { state.selectedLevel = course.level; closeCourseSearch(); render(); evaluationModal(course); }
+  }
+  else if (action === "course-search-clear") {
+    const input = document.querySelector("#lecturer-course-search");
+    if (input) { input.value = ""; input.focus(); }
+    renderCourseResults("");
+  }
   else if (action === "switch-account") auth.openLogin("Lecturer");
   else if (action === "sign-out") signOut();
 });
 
-document.addEventListener("change", event => {
-  if (event.target.id === "lecturer-course-select" && event.target.value) {
-    state.selectedCourseId = event.target.value;
-    evaluationModal(courses.find(course => course.id === state.selectedCourseId));
+document.addEventListener("input", event => {
+  if (event.target.id === "lecturer-course-search") renderCourseResults(event.target.value);
+});
+
+// Re-opening the box after Escape or an outside click restores the matches.
+document.addEventListener("focusin", event => {
+  if (event.target.id === "lecturer-course-search" && event.target.value) renderCourseResults(event.target.value);
+});
+
+document.addEventListener("keydown", event => {
+  if (event.target.id !== "lecturer-course-search") return;
+  if (event.key === "Escape") { closeCourseSearch(); event.target.blur(); return; }
+  if (event.key === "Enter") {
+    const firstMatch = document.querySelector('#course-search-results [data-action="course-search-pick"]');
+    if (firstMatch) { event.preventDefault(); firstMatch.click(); }
   }
+});
+
+// Clicking anywhere outside the search closes its results popover.
+document.addEventListener("click", event => {
+  if (!event.target.closest("[data-course-search]")) closeCourseSearch();
 });
 document.querySelectorAll(".nav-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
   setView(button.dataset.view);
