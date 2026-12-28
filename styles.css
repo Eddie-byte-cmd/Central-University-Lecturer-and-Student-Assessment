@@ -522,6 +522,34 @@ body { font-size: 19px; }
   .admin-count { margin-left: 0; text-align: right; }
   .admin-analytics { grid-template-columns: 1fr; }
   .admin-form-grid { grid-template-columns: 1fr; }
+  .admin-tabs { margin-bottom: 14px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .admin-tabs::-webkit-scrollbar { display: none; }
+  .admin-table-wrap { padding: 4px 12px 10px; }
+}
+
+/* Admin data tables collapse into labelled cards on phones so no column is
+   pushed off-screen behind a horizontal scrollbar. */
+@media (max-width:760px) {
+  .detail-table table.table-cards { min-width: 0; }
+  .detail-table table.table-cards thead { display: none; }
+  .detail-table table.table-cards,
+  .detail-table table.table-cards tbody,
+  .detail-table table.table-cards tr,
+  .detail-table table.table-cards td { display: block; width: 100%; }
+  .detail-table table.table-cards tr { padding: 12px 0; border-bottom: 1px solid #ececf0; }
+  .detail-table table.table-cards tr:last-child { border-bottom: 0; }
+  .detail-table table.table-cards td { padding: 5px 0; border-bottom: 0; font-size: 14px; }
+  .detail-table table.table-cards td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: #a0a1a9; font-size: 11px; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; }
+  .detail-table table.table-cards td strong { font-size: 15px; color: #31323c; }
+  .detail-table table.table-cards td small { font-size: 12px; margin-top: 2px; }
+  .detail-table table.table-cards td .catalog-input,
+  .detail-table table.table-cards td .catalog-select,
+  .detail-table table.table-cards td .moderation-select { width: 100%; min-width: 0; max-width: none; }
+  .detail-table table.table-cards .moderation-note { max-width: none; }
+  .detail-table table.table-cards td.admin-row-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 10px; }
+  .detail-table table.table-cards td.admin-row-actions::before { display: none; }
+  .detail-table table.table-cards .icon-button { width: 38px; height: 38px; font-size: 18px; }
+  .detail-table table.table-cards .empty-state { padding: 8px 0; text-align: left; }
 }
 
 /* Mobile hero stats: stack the label/number above the sub-line. The value
