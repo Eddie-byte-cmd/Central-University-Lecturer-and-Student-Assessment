@@ -141,7 +141,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
         // Local-only demo mode: no server to authenticate against.
         await pulseConfirm(submitButton, mode);
         closeModal();
-        await onAuthenticated({ name, role, email, department, level }, { mode, demo: true });
+        await onAuthenticated({ name, role, email, department, level, avatar: "" }, { mode, demo: true });
         return;
       }
 
@@ -162,7 +162,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
         await progress.finish();
         await pulseConfirm(submitButton, mode);
         closeModal();
-        await onAuthenticated({ name: session.name || name, role: signedInRole, email: session.email || email, department, level: level || session.level }, { mode, demo: false });
+        await onAuthenticated({ name: session.name || name, role: signedInRole, email: session.email || email, department, level: level || session.level, avatar: session.avatar || "" }, { mode, demo: false });
       } catch (error) {
         progress.cancel();
         console.error("Authentication failed.", error);
@@ -220,6 +220,51 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
 const DEPARTMENTS = ["Information Technology", "Computer Science", "Civil Engineering"];
 const LEVELS = [100, 200, 300, 400];
 
+// Monogram shown when no photo is set.
+const initials = name => String(name || "").trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join("").toUpperCase() || "–";
+
+/**
+ * Paints a user's avatar onto an element. With a photo the image covers the
+ * circle and the monogram text is hidden; without one the stylesheet's gradient
+ * monogram shows through.
+ */
+export function paintAvatar(el, avatar) {
+  if (!el) return;
+  if (avatar) {
+    el.style.backgroundImage = `url("${avatar}")`;
+    el.classList.add("avatar-photo");
+  } else {
+    el.style.backgroundImage = "";
+    el.classList.remove("avatar-photo");
+  }
+}
+
+/**
+ * Downscales and centre-crops a chosen image to a square JPEG data URL so the
+ * avatar stays small enough to live on the profile document.
+ */
+function resizeImage(file, size = 256) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("The image could not be read."));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("That file is not a supported image."));
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext("2d");
+        const side = Math.min(image.width, image.height);
+        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 /**
  * Profile editor and change-password modals, shared by every portal.
  * The signed-in account is supplied by `getUser`; `onUpdated` receives the
@@ -256,8 +301,37 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
       ? `<label>Department<select name="department" required>${DEPARTMENTS.map(value => `<option value="${value}" ${user.department === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>
          <label>Level<select name="level" required>${LEVELS.map(value => `<option value="${value}" ${Number(user.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label>`
       : "";
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form"><label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form></section></div>`;
+    const avatarEditor = `<div class="avatar-editor"><span class="avatar avatar-editor-preview" id="avatar-preview"></span><div class="avatar-editor-actions"><button type="button" class="button button-outline small-button" data-avatar-upload>Upload photo</button><button type="button" class="auth-link" data-avatar-remove>Remove photo</button><input type="file" accept="image/*" data-avatar-input hidden></div></div>`;
+    // The chosen photo is held locally and only persisted when the form is saved.
+    let pendingAvatar = user.avatar || "";
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form">${avatarEditor}<label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form></section></div>`;
     wireShell();
+
+    const preview = modalRoot.querySelector("#avatar-preview");
+    const nameInput = modalRoot.querySelector('[name="fullName"]');
+    const fileInput = modalRoot.querySelector("[data-avatar-input]");
+    const removeButton = modalRoot.querySelector("[data-avatar-remove]");
+    const refreshPreview = () => {
+      preview.textContent = initials(nameInput.value || user.name || "");
+      paintAvatar(preview, pendingAvatar);
+      removeButton.hidden = !pendingAvatar;
+    };
+    refreshPreview();
+    nameInput.addEventListener("input", refreshPreview);
+    modalRoot.querySelector("[data-avatar-upload]").addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      if (!/^image\//.test(file.type)) { notify("Choose an image file (PNG, JPEG, WebP or GIF).", "error"); return; }
+      try {
+        pendingAvatar = await resizeImage(file);
+        refreshPreview();
+      } catch (error) {
+        notify(error && error.message ? error.message : "That image could not be used.", "error");
+      }
+    });
+    removeButton.addEventListener("click", () => { pendingAvatar = ""; refreshPreview(); });
 
     modalRoot.querySelector("#profile-form").addEventListener("submit", async event => {
       event.preventDefault();
@@ -270,6 +344,7 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
         payload.department = String(data.get("department") || "");
         payload.level = Number(data.get("level"));
       }
+      if (pendingAvatar !== (user.avatar || "")) payload.avatar = pendingAvatar;
 
       if (!hasBackend()) {
         onUpdated({ ...user, ...payload });

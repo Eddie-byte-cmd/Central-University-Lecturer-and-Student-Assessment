@@ -47,6 +47,9 @@ const router = express.Router();
 // The Auth emulator accepts any non-empty key; production needs the real one.
 const REST_API_KEY = WEB_API_KEY || "demo-api-key";
 
+// Profile avatars are small, client-resized image data URLs (or "" to clear).
+const AVATAR_PATTERN = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
 function assertSchoolEmail(email) {
   if (!email.toLowerCase().endsWith(`@${SCHOOL_EMAIL_DOMAIN}`)) {
     throw ApiError.validation("A Central University email address is required.", [
@@ -183,12 +186,17 @@ router.post("/api/auth/login", async (req, res, next) => {
     let role = ROLES.STUDENT;
     let level = null;
     let name = null;
+    let avatar = "";
     try {
       const record = await auth.getUser(data.localId);
       const claims = record.customClaims || {};
       if (claims.role) role = claims.role;
       if (claims.level) level = Number(claims.level);
       name = record.displayName || null;
+
+      const ref = db.collection("users").doc(record.uid);
+      const snapshot = await ref.get();
+      if (snapshot.exists) avatar = snapshot.data().avatar || "";
 
       // Privileged addresses (see ADMIN_EMAILS / PRIVILEGED_ADMIN_EMAILS) are
       // always administrators. Promote on sign-in so an account created before
@@ -206,8 +214,6 @@ router.post("/api/auth/login", async (req, res, next) => {
       // the sign-in page by a profile that drifted from the claims. Privilege is
       // only ever raised here, never lowered.
       if (role === ROLES.ADMIN) {
-        const ref = db.collection("users").doc(record.uid);
-        const snapshot = await ref.get();
         if (!snapshot.exists || snapshot.data().role !== ROLES.ADMIN) {
           await ref.set(
             { role: ROLES.ADMIN, department: "", level: null, updatedAt: FieldValue.serverTimestamp() },
@@ -231,7 +237,8 @@ router.post("/api/auth/login", async (req, res, next) => {
       email: data.email,
       role,
       level,
-      name
+      name,
+      avatar
     });
   } catch (error) {
     next(error);
@@ -320,6 +327,7 @@ router.get("/api/auth/me", requireAuth, async (req, res, next) => {
       department: req.user.department || "",
       level: req.user.level || null,
       name: profile.name || null,
+      avatar: profile.avatar || "",
       school: profile.school || SCHOOL_NAME
     });
   } catch (error) {
@@ -358,9 +366,19 @@ router.patch("/api/auth/profile", requireAuth, async (req, res, next) => {
       }
     }
 
+    if (parsed.value.avatar !== undefined) {
+      const avatar = String(parsed.value.avatar).trim();
+      if (avatar && !AVATAR_PATTERN.test(avatar)) {
+        throw ApiError.validation("That image could not be used.", [
+          { field: "avatar", code: "INVALID_IMAGE", message: "Upload a PNG, JPEG, WebP or GIF image." }
+        ]);
+      }
+      updates.avatar = avatar;
+    }
+
     if (!Object.keys(updates).length) {
       throw ApiError.validation("Nothing to update.", [
-        { field: "body", code: "EMPTY", message: "Provide a name, department or level to update." }
+        { field: "body", code: "EMPTY", message: "Provide a name, department, level or photo to update." }
       ]);
     }
 
@@ -387,6 +405,7 @@ router.patch("/api/auth/profile", requireAuth, async (req, res, next) => {
       department: updates.department !== undefined ? updates.department : req.user.department || "",
       level: updates.level !== undefined ? updates.level : req.user.level || null,
       name: updates.name !== undefined ? updates.name : current.name || null,
+      avatar: updates.avatar !== undefined ? updates.avatar : current.avatar || "",
       school: current.school || SCHOOL_NAME
     });
   } catch (error) {

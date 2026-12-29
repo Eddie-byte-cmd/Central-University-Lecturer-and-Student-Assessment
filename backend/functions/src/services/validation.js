@@ -153,10 +153,13 @@ function validateForgotPassword(input) {
 // Editable profile fields. Email is deliberately absent: the sign-in address is
 // fixed and cannot be changed through this endpoint. Department and level are
 // validated against DEPARTMENTS / LEVELS in the route, for students only.
+// `avatar` is a small client-resized image data URL, or "" to fall back to the
+// monogram; the data-URL shape is checked in the route.
 const profileUpdateSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   department: z.string().max(120).optional(),
-  level: z.coerce.number().int().optional()
+  level: z.coerce.number().int().optional(),
+  avatar: z.string().max(400000).optional()
 });
 
 function validateProfileUpdate(input) {

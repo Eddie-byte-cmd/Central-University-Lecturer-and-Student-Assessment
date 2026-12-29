@@ -1,7 +1,7 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
 import { hasBackend, getToken, clearSession, me, getCourses, createCourse, updateCourse, deleteCourse } from "../../api.js";
-import { mountProfile } from "../../auth.js?v=39";
+import { mountProfile, paintAvatar } from "../../auth.js?v=40";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -202,8 +202,8 @@ function toast(message, kind = "success") {
   window.setTimeout(() => item.remove(), 3900);
 }
 
-function setUser(name, role, email) {
-  state.currentUser = { name, role, email };
+function setUser(name, role, email, avatar = "") {
+  state.currentUser = { name, role, email, avatar };
   localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   const nameEl = document.querySelector("#user-name");
   const roleEl = document.querySelector("#user-role");
@@ -215,11 +215,9 @@ function setUser(name, role, email) {
   const roleLabel = role === "Admin" ? "Administrator" : `${role} account`;
   if (nameEl) nameEl.textContent = name;
   if (roleEl) roleEl.textContent = roleLabel;
-  if (avatarEl) avatarEl.textContent = initials(name);
-  if (menuAvatar) menuAvatar.textContent = initials(name);
+  [avatarEl, menuAvatar, topAvatar].forEach(node => { if (!node) { return; } node.textContent = initials(name); paintAvatar(node, avatar); });
   if (menuName) menuName.textContent = name;
   if (menuRole) menuRole.textContent = roleLabel;
-  if (topAvatar) topAvatar.textContent = initials(name);
 }
 
 function deriveName(email) {
@@ -236,7 +234,8 @@ async function restoreSession() {
     state.currentUser = {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
-      email: profile.email || ""
+      email: profile.email || "",
+      avatar: profile.avatar || ""
     };
     localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   } catch (error) {
@@ -764,7 +763,7 @@ const profile = mountProfile({
   getUser: () => state.currentUser,
   onUpdated: updated => {
     const user = state.currentUser || {};
-    setUser(updated.name || user.name, user.role || "Admin", updated.email || user.email);
+    setUser(updated.name || user.name, user.role || "Admin", updated.email || user.email, updated.avatar !== undefined ? updated.avatar : (user.avatar || ""));
     refresh();
   }
 });
@@ -780,7 +779,7 @@ async function boot() {
     window.location.href = "./admin-entry.html";
     return;
   }
-  setUser(user.name, user.role, user.email || "");
+  setUser(user.name, user.role, user.email || "", user.avatar || "");
   await loadCatalog();
   app.hidden = false;
   refresh();

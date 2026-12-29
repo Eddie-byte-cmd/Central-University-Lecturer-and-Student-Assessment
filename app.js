@@ -9,7 +9,7 @@ import {
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth, mountProfile } from "./auth.js?v=39";
+import { mountAuth, mountProfile, paintAvatar } from "./auth.js?v=40";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -58,22 +58,28 @@ async function loadReviews() {
   }
 }
 
-function setUser(name, role, email, department = "", level = null) {
-  state.currentUser = { name, role, email, department, level };
+function setUser(name, role, email, department = "", level = null, avatar = "") {
+  state.currentUser = { name, role, email, department, level, avatar };
   localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = role === "Student" && department
     ? (level ? `${department} · Level ${level}` : department)
     : `${role} account`;
-  document.querySelector(".avatar").textContent = initials(name);
-  document.querySelector(".top-avatar").textContent = initials(name);
-  const menuAvatar = document.querySelector(".profile-menu-avatar");
+  applyAvatars(name, avatar);
   const menuName = document.querySelector(".profile-menu-name");
   const menuRole = document.querySelector(".profile-menu-role");
-  if (menuAvatar) menuAvatar.textContent = initials(name);
   if (menuName) menuName.textContent = name;
   if (menuRole) menuRole.textContent = document.querySelector("#user-role").textContent;
   setSignedInMenuItems(true);
+}
+
+// Paints the monogram (or an uploaded photo) onto every avatar in the chrome.
+function applyAvatars(name, avatar) {
+  [document.querySelector(".profile-chip .avatar"), document.querySelector(".top-avatar"), document.querySelector(".profile-menu-avatar")].forEach(node => {
+    if (!node) return;
+    node.textContent = initials(name);
+    paintAvatar(node, avatar);
+  });
 }
 
 // The profile menu swaps between the signed-out and signed-in action sets.
@@ -111,7 +117,8 @@ async function restoreSession() {
       role: profile.role,
       email: profile.email || "",
       department: profile.department || "",
-      level: profile.level || null
+      level: profile.level || null,
+      avatar: profile.avatar || ""
     };
     localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   } catch (error) {
@@ -152,7 +159,7 @@ function showSkeleton() {
 }
 
 function configureSignedOut() {
-  document.querySelectorAll(".avatar, .top-avatar").forEach(node => { node.textContent = "–"; });
+  document.querySelectorAll(".avatar, .top-avatar").forEach(node => { node.textContent = "–"; paintAvatar(node, ""); });
   const nameEl = document.querySelector("#user-name");
   const roleEl = document.querySelector("#user-role");
   if (nameEl) nameEl.textContent = "Not signed in";
@@ -414,8 +421,8 @@ const auth = mountAuth({
     Lecturer: "./backend/public/lecturer.html",
     Admin: "./backend/public/admin-entry.html"
   },
-  onAuthenticated: async ({ name, role, email, department, level }, { mode, demo }) => {
-    setUser(name, role, email, department, level);
+  onAuthenticated: async ({ name, role, email, department, level, avatar }, { mode, demo }) => {
+    setUser(name, role, email, department, level, avatar || "");
     if (!demo) await loadCourses();
     setView("student");
     toast(demo ? "Signed in to the local demo workspace." : (mode === "Sign up" ? "Account created — you are signed in." : "Welcome back."));
@@ -433,7 +440,8 @@ const profile = mountProfile({
       user.role,
       updated.email || user.email,
       updated.department !== undefined ? updated.department : user.department,
-      updated.level !== undefined ? updated.level : user.level
+      updated.level !== undefined ? updated.level : user.level,
+      updated.avatar !== undefined ? updated.avatar : (user.avatar || "")
     );
     render();
   }
@@ -492,7 +500,7 @@ async function boot() {
     render();
     window.setTimeout(auth.openGate, 500);
   } else {
-    setUser(state.currentUser.name, state.currentUser.role, state.currentUser.email || "", state.currentUser.department || "", state.currentUser.level || null);
+    setUser(state.currentUser.name, state.currentUser.role, state.currentUser.email || "", state.currentUser.department || "", state.currentUser.level || null, state.currentUser.avatar || "");
     setView("student");
   }
   if ("serviceWorker" in navigator) {

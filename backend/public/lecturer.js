@@ -10,7 +10,7 @@ import {
   me,
   getCourses
 } from "../../api.js";
-import { mountAuth, mountProfile } from "../../auth.js?v=39";
+import { mountAuth, mountProfile, paintAvatar } from "../../auth.js?v=40";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -46,17 +46,23 @@ async function loadReviews() {
   }
 }
 
-function setUser(name, role, email, department = "") {
-  state.currentUser = { name, role, email, department };
+function setUser(name, role, email, department = "", avatar = "") {
+  state.currentUser = { name, role, email, department, avatar };
   localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = "Lecturer account";
-  document.querySelector(".avatar").textContent = initials(name);
-  document.querySelector(".top-avatar").textContent = initials(name);
-  const menuAvatar = document.querySelector(".profile-menu-avatar");
+  applyAvatars(name, avatar);
   const menuName = document.querySelector(".profile-menu-name");
-  if (menuAvatar) menuAvatar.textContent = initials(name);
   if (menuName) menuName.textContent = name;
+}
+
+// Paints the monogram (or an uploaded photo) onto every avatar in the chrome.
+function applyAvatars(name, avatar) {
+  [document.querySelector(".profile-chip .avatar"), document.querySelector(".top-avatar"), document.querySelector(".profile-menu-avatar")].forEach(node => {
+    if (!node) return;
+    node.textContent = initials(name);
+    paintAvatar(node, avatar);
+  });
 }
 
 function deriveName(email) {
@@ -87,7 +93,8 @@ async function restoreSession() {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
       email: profile.email || "",
-      department: profile.department || ""
+      department: profile.department || "",
+      avatar: profile.avatar || ""
     };
     localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
   } catch (error) {
@@ -395,8 +402,8 @@ const auth = mountAuth({
     Lecturer: "./lecturer.html",
     Admin: "./admin-entry.html"
   },
-  onAuthenticated: async ({ name, role, email, department }, { mode, demo }) => {
-    setUser(name, role, email, department);
+  onAuthenticated: async ({ name, role, email, department, avatar }, { mode, demo }) => {
+    setUser(name, role, email, department, avatar || "");
     if (!demo) await loadCourses();
     app.hidden = false;
     setView("lecturer");
@@ -410,7 +417,7 @@ const profile = mountProfile({
   getUser: () => state.currentUser,
   onUpdated: updated => {
     const user = state.currentUser || {};
-    setUser(updated.name || user.name, user.role, updated.email || user.email, updated.department !== undefined ? updated.department : user.department);
+    setUser(updated.name || user.name, user.role, updated.email || user.email, updated.department !== undefined ? updated.department : user.department, updated.avatar !== undefined ? updated.avatar : (user.avatar || ""));
     render();
   }
 });
@@ -426,7 +433,7 @@ async function boot() {
     app.hidden = true;
     window.setTimeout(auth.openGate, 300);
   } else {
-    setUser(user.name, user.role, user.email || "", user.department || "");
+    setUser(user.name, user.role, user.email || "", user.department || "", user.avatar || "");
     app.hidden = false;
     setView("lecturer");
   }
