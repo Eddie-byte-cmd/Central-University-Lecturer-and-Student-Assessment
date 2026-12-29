@@ -5,6 +5,18 @@ import { hasBackend, register, login, setSession, clearSession, requestPasswordR
 
 const ICONS = { arrow: "↗" };
 const icon = name => ICONS[name] || "·";
+
+// Line icons for the grouped profile list (styled to match the mobile mock).
+const svg = (cls, paths) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ROW_ICON = {
+  profile: svg("profile-row-icon", '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 19.5c1.1-3.4 3.9-5.3 7.2-5.3s6.1 1.9 7.2 5.3"/>'),
+  lock: svg("profile-row-icon", '<rect x="4.8" y="10.6" width="14.4" height="9" rx="2.4"/><path d="M8 10.6V7.9a4 4 0 0 1 8 0v2.7"/>'),
+  info: svg("profile-row-icon", '<circle cx="12" cy="12" r="8.6"/><path d="M12 11v5.4"/><circle cx="12" cy="7.7" r="0.9" fill="currentColor" stroke="none"/>'),
+  help: svg("profile-row-icon", '<circle cx="12" cy="12" r="8.6"/><path d="M9.7 9.5a2.5 2.5 0 1 1 3.7 2.2c-.7.45-1.4.95-1.4 1.9"/><circle cx="12" cy="16.6" r="0.9" fill="currentColor" stroke="none"/>'),
+  signout: svg("profile-row-icon", '<path d="M14 4.8H7.4A2.4 2.4 0 0 0 5 7.2v9.6a2.4 2.4 0 0 0 2.4 2.4H14"/><path d="M17 12H9.4"/><path d="m13.8 8.8 3.2 3.2-3.2 3.2"/>'),
+  chevron: svg("profile-row-chevron", '<path d="m9 5.5 6.5 6.5L9 18.5"/>'),
+  back: svg("profile-back-icon", '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>')
+};
 const escapeHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 // Resolved from this module's own URL so the logo loads from the shared
 // Images folder no matter which portal page opened the gate.
@@ -295,7 +307,52 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated, onSignOut 
     }));
   }
 
+  // White "sheet" that hosts the profile page and its sub-screens.
+  const sheetShell = ({ title, subtitle = "", back = false, body = "" }) => `<div class="modal-backdrop"><section class="profile-sheet glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><header class="profile-sheet-head">${back ? `<button type="button" class="profile-back" data-back aria-label="Back to profile">${ROW_ICON.back}</button>` : ""}<h2>${title}</h2></header>${subtitle ? `<p class="profile-subtitle">${subtitle}</p>` : ""}${body}</section></div>`;
+
   function openProfile() {
+    const user = getUser() || {};
+    const name = user.name || "Central University User";
+    const row = (action, iconKey, label, value = "") => `<button type="button" class="profile-row" data-profile-${action}>${ROW_ICON[iconKey]}<span class="profile-row-label">${label}</span>${value ? `<span class="profile-row-value">${value}</span>` : ""}${ROW_ICON.chevron}</button>`;
+    modalRoot.innerHTML = sheetShell({
+      title: "Profile",
+      body: `<div class="profile-identity"><span class="avatar profile-identity-avatar"></span><span class="profile-identity-text"><strong>${escapeHtml(name)}</strong><small>${escapeHtml(user.email || "Not signed in")}</small></span></div>
+        <div class="profile-group"><div class="profile-group-label">Account</div><div class="profile-list">${row("edit", "profile", "Manage profile")}${row("password", "lock", "Password &amp; security")}</div></div>
+        <div class="profile-group"><div class="profile-group-label">Support</div><div class="profile-list">${row("about", "info", "About us")}${row("help", "help", "Help centre")}</div></div>
+        <button type="button" class="profile-row profile-signout-row" data-profile-signout>${ROW_ICON.signout}<span class="profile-row-label">Sign out</span>${ROW_ICON.chevron}</button>`
+    });
+    wireShell();
+
+    const identityAvatar = modalRoot.querySelector(".profile-identity-avatar");
+    identityAvatar.textContent = initials(name);
+    paintAvatar(identityAvatar, user.avatar || "");
+
+    const on = (selector, handler) => modalRoot.querySelector(selector)?.addEventListener("click", handler);
+    on("[data-profile-edit]", openEditProfile);
+    on("[data-profile-password]", openPassword);
+    on("[data-profile-about]", openAbout);
+    on("[data-profile-help]", openHelp);
+    on("[data-profile-signout]", () => {
+      if (typeof onSignOut === "function") { onSignOut(); return; }
+      notify("Sign out is not available here.", "error");
+    });
+  }
+
+  function openAbout() {
+    openInfo("About us", `<p class="profile-info">Central University's lecture evaluation platform lets students share honest, anonymous feedback on their lectures, and gives lecturers and faculty a clear picture of teaching quality.</p><p class="profile-info">Evaluations are collected each semester through the baseline survey and per-lecture reviews. Individual responses are never linked to a student's identity.</p>`);
+  }
+
+  function openHelp() {
+    openInfo("Help centre", `<dl class="profile-faq"><dt>How do I submit an evaluation?</dt><dd>Open the student portal, choose a course and complete the short questionnaire.</dd><dt>Are my answers anonymous?</dt><dd>Yes. Your identity is never shown alongside your feedback.</dd><dt>How do I change my password?</dt><dd>Open Profile, choose Password &amp; security and enter your current password.</dd><dt>Who do I contact for help?</dt><dd>Reach out to your faculty office or course representative.</dd></dl>`);
+  }
+
+  function openInfo(title, body) {
+    modalRoot.innerHTML = sheetShell({ title, back: true, body });
+    wireShell();
+    modalRoot.querySelector("[data-back]")?.addEventListener("click", openProfile);
+  }
+
+  function openEditProfile() {
     const user = getUser() || {};
     const role = user.role || "Student";
     const departmentFields = role === "Student"
@@ -305,7 +362,12 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated, onSignOut 
     const avatarEditor = `<div class="avatar-editor"><span class="avatar avatar-editor-preview" id="avatar-preview"></span><div class="avatar-editor-actions"><button type="button" class="button button-outline small-button" data-avatar-upload>Upload photo</button><button type="button" class="auth-link" data-avatar-remove>Remove photo</button><input type="file" accept="image/*" data-avatar-input hidden></div></div>`;
     // The chosen photo is held locally and only persisted when the form is saved.
     let pendingAvatar = user.avatar || "";
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form">${avatarEditor}<label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form><div class="profile-modal-actions"><button type="button" class="button button-outline modal-full-button" data-profile-password>Change password</button><button type="button" class="button button-outline modal-full-button profile-signout" data-profile-signout>Sign out</button></div></section></div>`;
+    modalRoot.innerHTML = sheetShell({
+      title: "Manage profile",
+      subtitle: "Keep your details up to date. Your sign-in email cannot be changed here.",
+      back: true,
+      body: `<form id="profile-form" class="login-form">${avatarEditor}<label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form>`
+    });
     wireShell();
 
     const preview = modalRoot.querySelector("#avatar-preview");
@@ -367,19 +429,19 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated, onSignOut 
       }
     });
 
-    // Secondary account actions live below Save changes so the modal is the
-    // single place to manage the whole account.
-    modalRoot.querySelector("[data-profile-password]")?.addEventListener("click", openPassword);
-    modalRoot.querySelector("[data-profile-signout]")?.addEventListener("click", () => {
-      if (typeof onSignOut === "function") { onSignOut(); return; }
-      notify("Sign out is not available here.", "error");
-    });
+    modalRoot.querySelector("[data-back]")?.addEventListener("click", openProfile);
   }
 
   function openPassword() {
     const field = (name, label, placeholder) => `<label>${label}<span class="password-field"><input type="password" name="${name}" required minlength="8" autocomplete="${name === "currentPassword" ? "current-password" : "new-password"}" placeholder="${placeholder}"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label>`;
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · SECURITY</div><h2>Change your password</h2><p class="modal-subtitle">Choose a new password of at least 8 characters.</p><form id="password-form" class="login-form">${field("currentPassword", "Current password", "Enter your current password")}${field("newPassword", "New password", "At least 8 characters")}${field("confirmPassword", "Confirm new password", "Re-enter the new password")}<button class="button button-primary modal-full-button" type="submit">Update password ${icon("arrow")}</button><small>You'll stay signed in on this device.</small></form></section></div>`;
+    modalRoot.innerHTML = sheetShell({
+      title: "Change password",
+      subtitle: "Choose a new password of at least 8 characters.",
+      back: true,
+      body: `<form id="password-form" class="login-form">${field("currentPassword", "Current password", "Enter your current password")}${field("newPassword", "New password", "At least 8 characters")}${field("confirmPassword", "Confirm new password", "Re-enter the new password")}<button class="button button-primary modal-full-button" type="submit">Update password ${icon("arrow")}</button><small>You'll stay signed in on this device.</small></form>`
+    });
     wireShell();
+    modalRoot.querySelector("[data-back]")?.addEventListener("click", openProfile);
 
     modalRoot.querySelector("#password-form").addEventListener("submit", async event => {
       event.preventDefault();

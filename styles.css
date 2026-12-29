@@ -63,11 +63,39 @@ button { cursor: pointer; }
 .avatar-editor-preview { width: 56px; height: 56px; font-size: 18px; }
 .avatar-editor-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .avatar-editor-actions .button { padding: 7px 12px; font-size: 13px; }
-/* Secondary account actions in the edit-profile modal, below Save changes. */
-.profile-modal-actions { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
-.profile-modal-actions .modal-full-button { margin-top: 0; }
-.profile-signout { color: var(--crimson); border-color: rgba(200,30,43,.3); }
-.profile-signout:hover { color: var(--crimson); border-color: rgba(200,30,43,.55); background: var(--crimson-soft); }
+/* Profile sheet — grouped account list styled after the mobile mock. */
+.profile-sheet { position:relative; width:min(432px,100%); max-height:min(92vh,830px); overflow:auto; border-radius:26px; padding:20px 18px 22px; background:rgba(255,255,255,.97); box-shadow:0 25px 80px rgba(16,16,30,.24),inset 0 1px 0 white; animation:modalin .25s cubic-bezier(.2,.8,.2,1); }
+.profile-sheet::-webkit-scrollbar { width:5px; }
+.profile-sheet::-webkit-scrollbar-thumb { background:#dddde2;border-radius:4px; }
+.profile-sheet-head { position:relative; display:flex; align-items:center; justify-content:center; min-height:34px; margin:2px 0 18px; }
+.profile-sheet-head h2 { font:600 17px "Poppins",sans-serif; letter-spacing:-.2px; margin:0; text-align:center; }
+.profile-back { position:absolute; left:0; top:0; display:flex; align-items:center; justify-content:center; width:32px; height:32px; border:0; border-radius:9px; color:#5f606b; background:#f4f4f6; cursor:pointer; }
+.profile-back:hover { color:var(--crimson); background:#fceced; }
+.profile-back-icon { width:18px; height:18px; }
+.profile-subtitle { color:#8f909a; font-size:12px; line-height:1.6; margin:0 0 16px; text-align:center; }
+.profile-identity { display:flex; align-items:center; gap:14px; padding:14px; border-radius:16px; background:#f7f7f9; border:1px solid #f0f0f3; }
+.profile-identity-avatar { width:54px; height:54px; font-size:17px; }
+.profile-identity-text { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.profile-identity-text strong { font-size:15px; color:#2c2d36; }
+.profile-identity-text small { color:#9a9ba4; font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.profile-group { margin-top:20px; }
+.profile-group-label { color:#a0a1a9; font-size:12px; font-weight:600; padding:0 4px 8px; }
+.profile-list { border:1px solid #eeeef1; border-radius:16px; background:#fff; overflow:hidden; }
+.profile-row { display:flex; align-items:center; gap:13px; width:100%; padding:15px; border:0; border-bottom:1px solid #f1f1f4; background:#fff; color:#3a3b45; font:500 14px "Poppins",sans-serif; text-align:left; cursor:pointer; }
+.profile-list .profile-row:last-child { border-bottom:0; }
+.profile-row:hover { background:#faf9fb; }
+.profile-row-icon { width:21px; height:21px; flex:none; color:#5b5c67; }
+.profile-row-label { flex:1; }
+.profile-row-value { color:#a0a1a9; font-size:13px; }
+.profile-row-chevron { width:15px; height:15px; flex:none; color:#c6c7ce; }
+.profile-signout-row { margin-top:16px; border:1px solid #eeeef1; border-radius:16px; color:var(--crimson); }
+.profile-signout-row .profile-row-icon { color:var(--crimson); }
+.profile-signout-row:hover { background:#fceced; border-color:rgba(200,30,43,.3); }
+.profile-info { color:#5f606b; font-size:13px; line-height:1.75; margin:0 0 14px; }
+.profile-faq { margin:0; }
+.profile-faq dt { color:#2c2d36; font-size:13px; font-weight:600; margin-top:16px; }
+.profile-faq dt:first-child { margin-top:0; }
+.profile-faq dd { color:#74757f; font-size:13px; line-height:1.7; margin:5px 0 0; }
 .more-button { border: 0; padding: 0 5px; background: transparent; color: #9798a1; font-size: 19px; margin-left: auto; }
 .profile-chip .more-button { border-radius: 6px; padding: 5px 7px; font-size: 12px; white-space: nowrap; }
 .main-area { margin-left: 280px; min-height: 100vh; padding: 0 30px 60px 20px; }

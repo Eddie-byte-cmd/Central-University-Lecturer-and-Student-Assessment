@@ -10,7 +10,7 @@ import {
   me,
   getCourses
 } from "../../api.js";
-import { mountAuth, mountProfile, paintAvatar } from "../../auth.js?v=41";
+import { mountAuth, mountProfile, paintAvatar } from "../../auth.js?v=42";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
