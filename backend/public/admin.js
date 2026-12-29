@@ -52,7 +52,7 @@ const fmtDateTime = value => {
 };
 const safe = value => String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 function icon(name) {
-  const icons = { arrow: "↗", chevron: "⌄", search: "⌕", filter: "≡", plus: "+", calendar: "▦" };
+  const icons = { arrow: "↗", chevron: "⌄", search: "⌕", filter: "≡", plus: "+", calendar: "▦", refresh: "↻" };
   return icons[name] || "·";
 }
 function header(eyebrow, title, description, actions = "") {
@@ -295,7 +295,7 @@ function adminHeaderMeta(tab) {
   if (tab === "reviews") return ["MODERATION", "Review moderation.", "Review anonymised feedback and track follow-up on classes that need attention.", `<button class="button button-outline" data-action="admin-export-reviews">Export CSV</button>`];
   if (tab === "users") return ["ACCESS", "Users & roles.", "Manage accounts and role assignments across the university.", `<button class="button button-primary" data-action="admin-add-user">${icon("plus")} Add user</button>`];
   if (tab === "access") return ["SECURITY", "Admin access.", "Review the administrator directory and every administrator sign-in saved on this device.", `<button class="button button-outline" data-action="admin-export-logins">Export log</button>`];
-  return ["FACULTY OVERVIEW", "Good morning, Faculty Office.", "A pulse on teaching and learning across Central University.", `<label class="select-wrap">${icon("calendar")}<select id="semester-select"><option value="2026-27 · Semester 1" ${state.selectedSemester === "2026-27 · Semester 1" ? "selected" : ""}>2026-27 · Semester 1</option><option value="2025-26 · Semester 2" ${state.selectedSemester === "2025-26 · Semester 2" ? "selected" : ""}>2025-26 · Semester 2</option><option value="2025-26 · Semester 1" ${state.selectedSemester === "2025-26 · Semester 1" ? "selected" : ""}>2025-26 · Semester 1</option></select></label><button class="button button-primary" data-action="export">Export report</button>`];
+  return ["FACULTY OVERVIEW", "Good morning, Faculty Office.", "A pulse on teaching and learning across Central University.", `<label class="select-wrap">${icon("calendar")}<select id="semester-select"><option value="2026-27 · Semester 1" ${state.selectedSemester === "2026-27 · Semester 1" ? "selected" : ""}>2026-27 · Semester 1</option><option value="2025-26 · Semester 2" ${state.selectedSemester === "2025-26 · Semester 2" ? "selected" : ""}>2025-26 · Semester 2</option><option value="2025-26 · Semester 1" ${state.selectedSemester === "2025-26 · Semester 1" ? "selected" : ""}>2025-26 · Semester 1</option></select></label><button class="button button-outline" data-action="admin-refresh">${icon("refresh")} Refresh</button><button class="button button-primary" data-action="export">Export report</button>`];
 }
 
 function adminView() {
@@ -727,6 +727,7 @@ document.addEventListener("click", async event => {
   else if (action === "admin-add-user") userFormModal(null);
   else if (action === "admin-set-approval") updateLecturerApproval(button.dataset.uid, button.dataset.status);
   else if (action === "admin-refresh-lecturers") { await loadLecturerApprovals(); refresh(); toast("Lecturer sign-ups refreshed."); }
+  else if (action === "admin-refresh") { await loadReviews(); await loadCatalog(); await loadLecturerApprovals(); refresh(); toast("Dashboard refreshed."); }
   else if (action === "admin-edit-user") userFormModal(state.accounts.find(account => account.id === id));
   else if (action === "admin-delete-user") {
     const account = state.accounts.find(item => item.id === id);
