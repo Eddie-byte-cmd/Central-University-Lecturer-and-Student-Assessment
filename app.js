@@ -320,21 +320,28 @@ async function submitEvaluation(event) {
 
 async function syncQueuedReviews() {
   if (!navigator.onLine) return;
-  const queued = state.reviews.filter(review => !review.synced);
   if (state.syncing) return;
+  const queued = state.reviews.filter(review => !review.synced);
   state.syncing = true;
-  for (const review of queued) {
-    try {
-      const result = await sendEvaluation(review);
-      review.synced = true;
-      await reviewStore.update(review);
-      if (result.demo) toast("Demo sync complete on this device. Configure CU_API_BASE_URL to connect a server.");
-    } catch (error) {
-      console.error("Evaluation sync failed and will be retried.", error);
+  // Always clear the in-flight flag: leaving it set meant every submission
+  // after the first sync run (including any that failed once) was skipped
+  // forever, so later reviews never reached the server or the admin reports.
+  try {
+    for (const review of queued) {
+      try {
+        const result = await sendEvaluation(review);
+        review.synced = true;
+        await reviewStore.update(review);
+        if (result.demo) toast("Demo sync complete on this device. Configure CU_API_BASE_URL to connect a server.");
+      } catch (error) {
+        console.error("Evaluation sync failed and will be retried.", error);
+      }
     }
+  } finally {
+    state.syncing = false;
+    if (queued.length) render();
+    updateNetworkStatus();
   }
-  if (queued.length) render();
-  updateNetworkStatus();
 }
 
 async function registerBackgroundSync() {
@@ -504,6 +511,10 @@ async function boot() {
   await restoreSession();
   await loadCourses();
   updateNetworkStatus();
+  // Push any evaluations queued by an earlier visit (for example a submission
+  // dropped while the in-flight flag was stuck) so nothing stays stuck on the
+  // device and missing from the faculty reports.
+  syncQueuedReviews();
   window.setTimeout(()=>{document.querySelector("#splash").classList.add("splash-away");app.hidden=false;window.setTimeout(()=>document.querySelector("#splash").remove(),500);},450);
   if (!state.currentUser) {
     configureSignedOut();
