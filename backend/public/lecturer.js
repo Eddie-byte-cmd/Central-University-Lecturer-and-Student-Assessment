@@ -309,7 +309,6 @@ async function syncQueuedReviews() {
   } finally {
     state.syncing = false;
     if (queued.length) render();
-    updateNetworkStatus();
   }
 }
 
@@ -322,12 +321,6 @@ async function registerBackgroundSync() {
       console.warn("Background sync registration was unavailable; retrying on next connection.", error);
     }
   }
-}
-
-function updateNetworkStatus() {
-  const status = document.querySelector("#network-status");
-  status.classList.toggle("offline", !navigator.onLine);
-  status.querySelector("span").textContent = navigator.onLine ? "Online" : "Offline";
 }
 
 document.addEventListener("click", event => {
@@ -442,7 +435,6 @@ async function boot() {
   await loadReviews();
   await restoreSession();
   await loadCourses();
-  updateNetworkStatus();
   // Push any evaluations queued by an earlier visit (for example a submission
   // dropped while the in-flight flag was stuck) so nothing stays stuck on the
   // device and missing from the faculty reports.
@@ -465,7 +457,6 @@ async function boot() {
     } catch (error) { console.error("Service worker registration failed.", error); }
   }
 }
-window.addEventListener("online",()=>{updateNetworkStatus();syncQueuedReviews();});
-window.addEventListener("offline",updateNetworkStatus);
+window.addEventListener("online",()=>{syncQueuedReviews();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncQueuedReviews();});
 boot();

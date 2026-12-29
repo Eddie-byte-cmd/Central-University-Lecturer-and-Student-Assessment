@@ -671,7 +671,6 @@ async function syncQueuedReviews() {
     }
   }
   if (queued.length) render();
-  updateNetworkStatus();
 }
 
 async function registerBackgroundSync() {
@@ -683,12 +682,6 @@ async function registerBackgroundSync() {
       console.warn("Background sync registration was unavailable; retrying on next connection.", error);
     }
   }
-}
-
-function updateNetworkStatus() {
-  const status = document.querySelector("#network-status");
-  status.classList.toggle("offline", !navigator.onLine);
-  status.querySelector("span").textContent = navigator.onLine ? "Online" : "Offline";
 }
 
 function quickLaunch() {
@@ -873,7 +866,6 @@ async function boot() {
   await loadReviews();
   await restoreSession();
   await loadCourses();
-  updateNetworkStatus();
   window.setTimeout(()=>{document.querySelector("#splash").classList.add("splash-away");app.hidden=false;window.setTimeout(()=>document.querySelector("#splash").remove(),500);},450);
   if (!state.currentUser) {
     configureSignedOut();
@@ -891,7 +883,6 @@ async function boot() {
     } catch(error) { console.error("Service worker registration failed.",error); }
   }
 }
-window.addEventListener("online",()=>{updateNetworkStatus();syncQueuedReviews();});
-window.addEventListener("offline",updateNetworkStatus);
+window.addEventListener("online",()=>{syncQueuedReviews();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")syncQueuedReviews();});
 boot();
