@@ -1,6 +1,6 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
-import { hasBackend, getToken, clearSession, userKey, me, getCourses, createCourse, updateCourse, deleteCourse, listAdminUsers, setUserApproval } from "../../api.js";
+import { hasBackend, getToken, clearSession, userKey, me, getCourses, createCourse, updateCourse, deleteCourse, listAdminUsers, setUserApproval, getAnalyticsReviews } from "../../api.js";
 import { mountProfile, paintAvatar } from "../../auth.js?v=43";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
@@ -201,6 +201,21 @@ async function loadLecturerApprovals() {
 }
 
 async function loadReviews() {
+  // With a live admin session every figure comes from the canonical evaluations
+  // the students and lecturers actually submitted, so the statistics reflect
+  // the whole faculty rather than just this browser. The local store (and the
+  // sample fixtures) are only used when the portal runs without a backend.
+  if (hasBackend() && getToken()) {
+    try {
+      const data = await getAnalyticsReviews({ limit: 1000 });
+      state.reviews = data && Array.isArray(data.reviews) ? data.reviews : [];
+    } catch (error) {
+      console.error("Could not load evaluations from the server.", error);
+      state.reviews = [];
+      toast("Evaluations could not be loaded from the server.", "error");
+    }
+    return;
+  }
   try {
     const saved = await reviewStore.all();
     state.reviews = [...initialReviews, ...saved.filter(review => !initialReviews.some(existing => existing.id === review.id))];
