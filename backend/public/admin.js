@@ -1,6 +1,7 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
 import { hasBackend, getToken, clearSession, me, getCourses, createCourse, updateCourse, deleteCourse } from "../../api.js";
+import { mountProfile } from "../../auth.js?v=39";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -648,6 +649,8 @@ document.addEventListener("click", event => {
   else if (action === "admin-tab") setTab(button.dataset.tab);
   else if (action === "admin-dept") { state.adminDeptFilter = button.dataset.dept; refresh(); }
   else if (action === "sign-out") signOut();
+  else if (action === "edit-profile") profile.openProfile();
+  else if (action === "change-password") profile.openPassword();
   else if (action === "back-to-app") window.location.href = "../../index.html";
   else if (action === "admin-back") { state.view = "admin"; refresh(); }
   else if (action === "student-details") { state.typeFilter = "student"; state.search = ""; state.view = "studentDetails"; refresh(); }
@@ -753,6 +756,17 @@ document.querySelectorAll(".profile-toggle").forEach(toggle => toggle.addEventLi
 document.addEventListener("click", event => {
   if (event.target.closest(".profile-toggle")) return;
   closeProfileMenus();
+});
+
+const profile = mountProfile({
+  modalRoot,
+  notify: toast,
+  getUser: () => state.currentUser,
+  onUpdated: updated => {
+    const user = state.currentUser || {};
+    setUser(updated.name || user.name, user.role || "Admin", updated.email || user.email);
+    refresh();
+  }
 });
 
 async function boot() {

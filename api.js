@@ -160,6 +160,18 @@ export function me() {
   return request("/api/auth/me");
 }
 
+// Updates the signed-in user's editable profile fields (name, and for students
+// department/level). Resolves with the saved profile.
+export function updateProfile(payload) {
+  return request("/api/auth/profile", { method: "PATCH", body: payload });
+}
+
+// Changes the signed-in user's password after the server re-verifies the
+// current one.
+export function changePassword(currentPassword, newPassword) {
+  return request("/api/auth/password", { method: "POST", body: { currentPassword, newPassword } });
+}
+
 export function logout() {
   clearSession();
 }

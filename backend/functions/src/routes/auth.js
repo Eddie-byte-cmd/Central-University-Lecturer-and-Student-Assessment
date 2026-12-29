@@ -8,6 +8,8 @@
  *   POST /api/auth/refresh         - exchange a refreshToken for a fresh idToken
  *   POST /api/auth/forgot-password - email a secure password-reset link
  *   GET  /api/auth/me              - current profile
+ *   PATCH /api/auth/profile        - update the signed-in user's name/department/level
+ *   POST /api/auth/password        - change the signed-in user's password
  *
  * Admin accounts can be provisioned by the seed script (see functions/scripts/seed.js)
  * or self-registered; emails listed in ADMIN_EMAILS are always granted the Admin
@@ -19,7 +21,13 @@ const { FieldValue } = require("firebase-admin/firestore");
 const { auth, db } = require("../firebase");
 const { ApiError } = require("../middleware/errors");
 const { requireAuth } = require("../middleware/auth");
-const { validateRegistration, validateLogin, validateForgotPassword } = require("../services/validation");
+const {
+  validateRegistration,
+  validateLogin,
+  validateForgotPassword,
+  validateProfileUpdate,
+  validatePasswordChange
+} = require("../services/validation");
 const { sendSignInNotification, sendPasswordResetEmail } = require("../services/emailService");
 const {
   SCHOOL_EMAIL_DOMAIN,
@@ -314,6 +322,115 @@ router.get("/api/auth/me", requireAuth, async (req, res, next) => {
       name: profile.name || null,
       school: profile.school || SCHOOL_NAME
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Lets a signed-in user keep their own profile up to date. The sign-in email is
+// fixed here; department and year of study apply to students only and are the
+// same values the student portal filters its catalog by.
+router.patch("/api/auth/profile", requireAuth, async (req, res, next) => {
+  try {
+    const parsed = validateProfileUpdate(req.body);
+    if (!parsed.ok) throw ApiError.validation("Profile update failed validation.", parsed.errors);
+
+    const updates = {};
+    if (parsed.value.name !== undefined) updates.name = parsed.value.name.trim();
+
+    if (req.user.role === ROLES.STUDENT) {
+      if (parsed.value.department !== undefined) {
+        if (!DEPARTMENTS.includes(parsed.value.department)) {
+          throw ApiError.validation("Choose a valid department.", [
+            { field: "department", code: "INVALID_DEPARTMENT", message: `Choose one of: ${DEPARTMENTS.join(", ")}.` }
+          ]);
+        }
+        updates.department = parsed.value.department;
+      }
+      if (parsed.value.level !== undefined) {
+        const level = Number(parsed.value.level);
+        if (!LEVELS.includes(level)) {
+          throw ApiError.validation("Choose a valid level.", [
+            { field: "level", code: "INVALID_LEVEL", message: `Choose one of: ${LEVELS.join(", ")}.` }
+          ]);
+        }
+        updates.level = level;
+      }
+    }
+
+    if (!Object.keys(updates).length) {
+      throw ApiError.validation("Nothing to update.", [
+        { field: "body", code: "EMPTY", message: "Provide a name, department or level to update." }
+      ]);
+    }
+
+    const ref = db.collection("users").doc(req.user.uid);
+    const snapshot = await ref.get();
+    const current = snapshot.exists ? snapshot.data() : {};
+
+    await ref.set({ ...updates, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+
+    // Keep Firebase Auth in step so the next ID token carries the new claims.
+    if (updates.name !== undefined) await auth.updateUser(req.user.uid, { displayName: updates.name });
+    if (updates.department !== undefined || updates.level !== undefined) {
+      await auth.setCustomUserClaims(req.user.uid, {
+        role: req.user.role,
+        department: updates.department !== undefined ? updates.department : current.department || "",
+        level: updates.level !== undefined ? updates.level : current.level || null
+      });
+    }
+
+    res.status(200).json({
+      uid: req.user.uid,
+      email: req.user.email,
+      role: req.user.role,
+      department: updates.department !== undefined ? updates.department : req.user.department || "",
+      level: updates.level !== undefined ? updates.level : req.user.level || null,
+      name: updates.name !== undefined ? updates.name : current.name || null,
+      school: current.school || SCHOOL_NAME
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Changes the signed-in user's password. The current password is re-verified
+// through the Identity Toolkit before the new one is written, so a stolen
+// session token alone cannot lock the owner out.
+router.post("/api/auth/password", requireAuth, async (req, res, next) => {
+  try {
+    const parsed = validatePasswordChange(req.body);
+    if (!parsed.ok) throw ApiError.validation("Password change failed validation.", parsed.errors);
+
+    if (!WEB_API_KEY && !AUTH_EMULATOR) {
+      throw new ApiError(501, "PASSWORD_UNAVAILABLE", "Changing a password is not configured. Set WEB_API_KEY.");
+    }
+    if (!req.user.email) {
+      throw ApiError.validation("Your account has no email address on file.", [
+        { field: "email", code: "MISSING", message: "Contact the faculty office to update it." }
+      ]);
+    }
+
+    const response = await fetch(
+      `${IDENTITY_TOOLKIT_ORIGIN}/v1/accounts:signInWithPassword?key=${REST_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: req.user.email, password: parsed.value.currentPassword, returnSecureToken: false })
+      }
+    );
+    if (!response.ok) {
+      // Deliberately not a 401: the client treats 401 as an expired session and
+      // would try to refresh (and sign out). A wrong current password is an
+      // input error, so it stays a 422.
+      throw ApiError.validation("Your current password is not correct.", [
+        { field: "currentPassword", code: "INCORRECT", message: "The current password does not match our records." }
+      ]);
+    }
+
+    await auth.updateUser(req.user.uid, { password: parsed.value.newPassword });
+
+    res.status(200).json({ updated: true, message: "Your password has been changed." });
   } catch (error) {
     next(error);
   }

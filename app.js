@@ -9,7 +9,7 @@ import {
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth } from "./auth.js?v=38";
+import { mountAuth, mountProfile } from "./auth.js?v=39";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -73,6 +73,13 @@ function setUser(name, role, email, department = "", level = null) {
   if (menuAvatar) menuAvatar.textContent = initials(name);
   if (menuName) menuName.textContent = name;
   if (menuRole) menuRole.textContent = document.querySelector("#user-role").textContent;
+  setSignedInMenuItems(true);
+}
+
+// The profile menu swaps between the signed-out and signed-in action sets.
+function setSignedInMenuItems(signedIn) {
+  document.querySelectorAll('.profile-menu-item[data-action="edit-profile"], .profile-menu-item[data-action="change-password"], .profile-menu-item[data-action="sign-out"]').forEach(el => { el.hidden = !signedIn; });
+  document.querySelectorAll('.profile-menu-item[data-action="student-sign-in"]').forEach(el => { el.hidden = signedIn; });
 }
 
 function deriveName(email) {
@@ -154,8 +161,7 @@ function configureSignedOut() {
   const menuRole = document.querySelector(".profile-menu-role");
   if (menuName) menuName.textContent = "Not signed in";
   if (menuRole) menuRole.textContent = "Choose a portal to continue";
-  const signOutButton = document.querySelector('[data-action="sign-out"]');
-  if (signOutButton) signOutButton.hidden = true;
+  setSignedInMenuItems(false);
 }
 
 function signedOutView() {
@@ -358,6 +364,8 @@ document.addEventListener("click", event => {
   else if (action === "all-courses") toast("Showing all courses for your current semester.");
   else if (action === "privacy") toast("Evaluations contain no student identity. A one-way receipt prevents duplicates.");
   else if (action === "student-sign-in") auth.openLogin("Student");
+  else if (action === "edit-profile") profile.openProfile();
+  else if (action === "change-password") profile.openPassword();
   else if (action === "open-auth") auth.openGate();
   else if (action === "sign-out") signOut();
 });
@@ -411,6 +419,23 @@ const auth = mountAuth({
     if (!demo) await loadCourses();
     setView("student");
     toast(demo ? "Signed in to the local demo workspace." : (mode === "Sign up" ? "Account created — you are signed in." : "Welcome back."));
+  }
+});
+
+const profile = mountProfile({
+  modalRoot,
+  notify: toast,
+  getUser: () => state.currentUser,
+  onUpdated: updated => {
+    const user = state.currentUser || {};
+    setUser(
+      updated.name || user.name,
+      user.role,
+      updated.email || user.email,
+      updated.department !== undefined ? updated.department : user.department,
+      updated.level !== undefined ? updated.level : user.level
+    );
+    render();
   }
 });
 

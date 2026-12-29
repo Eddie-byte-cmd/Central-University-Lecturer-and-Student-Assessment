@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../styles.css?v=52">
+    <link rel="stylesheet" href="../../styles.css?v=53">
     <title>Central University · Lecturer Portal</title>
   </head>
   <body>
@@ -42,7 +42,11 @@
                 <div class="profile-menu-head"><span class="avatar profile-menu-avatar">—</span><span><strong class="profile-menu-name">Lecturer</strong><small class="profile-menu-role">Lecturer account</small></span></div>
                 <div class="profile-menu-list">
                   <button class="profile-menu-item active" data-view="lecturer">Lecturer portal</button>
+                  <div class="profile-menu-sep"></div>
+                  <button class="profile-menu-item" data-action="edit-profile">Edit profile</button>
+                  <button class="profile-menu-item" data-action="change-password">Change password</button>
                   <button class="profile-menu-item" data-action="switch-account">Switch account</button>
+                  <button class="profile-menu-item" data-action="sign-out">Sign out</button>
                 </div>
               </div>
             </div>
@@ -74,6 +78,6 @@
           : location.origin;
       })();
     </script>
-    <script type="module" src="./lecturer.js?v=38"></script>
+    <script type="module" src="./lecturer.js?v=39"></script>
   </body>
 </html>

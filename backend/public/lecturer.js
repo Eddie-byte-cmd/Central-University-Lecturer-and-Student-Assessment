@@ -10,7 +10,7 @@ import {
   me,
   getCourses
 } from "../../api.js";
-import { mountAuth } from "../../auth.js?v=38";
+import { mountAuth, mountProfile } from "../../auth.js?v=39";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -333,6 +333,8 @@ document.addEventListener("click", event => {
     renderCourseResults("");
   }
   else if (action === "switch-account") auth.openLogin("Lecturer");
+  else if (action === "edit-profile") profile.openProfile();
+  else if (action === "change-password") profile.openPassword();
   else if (action === "sign-out") signOut();
 });
 
@@ -399,6 +401,17 @@ const auth = mountAuth({
     app.hidden = false;
     setView("lecturer");
     toast(demo ? "Signed in to the local demo workspace." : (mode === "Sign up" ? "Account created — you are signed in." : "Welcome back."));
+  }
+});
+
+const profile = mountProfile({
+  modalRoot,
+  notify: toast,
+  getUser: () => state.currentUser,
+  onUpdated: updated => {
+    const user = state.currentUser || {};
+    setUser(updated.name || user.name, user.role, updated.email || user.email, updated.department !== undefined ? updated.department : user.department);
+    render();
   }
 });
 

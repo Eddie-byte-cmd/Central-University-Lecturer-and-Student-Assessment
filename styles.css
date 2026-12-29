@@ -82,9 +82,11 @@ button { cursor: pointer; }
 .profile-menu-head strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu-head small { color: var(--muted); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-menu-list { display: grid; gap: 2px; }
+.profile-menu-sep { height: 1px; margin: 6px 4px; background: var(--line); }
 .profile-menu-item { width: 100%; text-align: left; border: 0; background: transparent; color: #54555f; padding: 10px 11px; border-radius: 9px; font-size: 15px; font-weight: 500; }
 .profile-menu-item:hover { background: var(--crimson-soft); color: var(--crimson); }
 .profile-menu-item.active { color: var(--crimson); background: var(--crimson-soft); font-weight: 600; }
+.profile-menu-item[hidden] { display: none; }
 .content { max-width: 1280px; margin: auto; }
 .view-enter { animation: viewin .32s ease both; }
 @keyframes viewin { from { opacity: .25; transform: translateY(5px); } to { opacity: 1; transform: none; } }

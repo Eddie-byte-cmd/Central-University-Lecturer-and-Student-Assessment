@@ -150,12 +150,41 @@ function validateForgotPassword(input) {
   return { ok: true, value: parsed.data };
 }
 
+// Editable profile fields. Email is deliberately absent: the sign-in address is
+// fixed and cannot be changed through this endpoint. Department and level are
+// validated against DEPARTMENTS / LEVELS in the route, for students only.
+const profileUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  department: z.string().max(120).optional(),
+  level: z.coerce.number().int().optional()
+});
+
+function validateProfileUpdate(input) {
+  const parsed = profileUpdateSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
+  return { ok: true, value: parsed.data };
+}
+
+// The current password is re-verified server-side before the new one is set.
+const passwordChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(8).max(128)
+});
+
+function validatePasswordChange(input) {
+  const parsed = passwordChangeSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error) };
+  return { ok: true, value: parsed.data };
+}
+
 module.exports = {
   validateEvaluation,
   validateSurvey,
   validateRegistration,
   validateLogin,
   validateForgotPassword,
+  validateProfileUpdate,
+  validatePasswordChange,
   evaluationSchema,
   formatIssues
 };

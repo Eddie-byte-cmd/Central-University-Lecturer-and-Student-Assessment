@@ -1,7 +1,7 @@
 // Shared authentication modal for the student, lecturer and faculty portals.
 // Renders the role gate (choose your portal) and the sign-in / sign-up form,
 // then hands a verified profile back to the host portal via `onAuthenticated`.
-import { hasBackend, register, login, setSession, clearSession, requestPasswordReset } from "./api.js";
+import { hasBackend, register, login, setSession, clearSession, requestPasswordReset, updateProfile, changePassword } from "./api.js";
 
 const ICONS = { arrow: "↗" };
 const icon = name => ICONS[name] || "·";
@@ -215,4 +215,115 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
   }
 
   return { openGate, openLogin };
+}
+
+const DEPARTMENTS = ["Information Technology", "Computer Science", "Civil Engineering"];
+const LEVELS = [100, 200, 300, 400];
+
+/**
+ * Profile editor and change-password modals, shared by every portal.
+ * The signed-in account is supplied by `getUser`; `onUpdated` receives the
+ * saved profile so the host portal can refresh its chrome.
+ *
+ * @param {object} options
+ * @param {HTMLElement} options.modalRoot  container the modals render into
+ * @param {(message:string, kind?:string)=>void} options.notify  toast helper
+ * @param {()=>object|null} options.getUser  the current signed-in profile
+ * @param {(profile:object)=>void} options.onUpdated
+ */
+export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
+  const closeModal = () => { modalRoot.innerHTML = ""; };
+
+  function wireShell() {
+    const backdrop = modalRoot.querySelector(".modal-backdrop");
+    if (backdrop) backdrop.addEventListener("click", event => { if (event.target === event.currentTarget) closeModal(); });
+    modalRoot.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
+    modalRoot.querySelectorAll("[data-toggle]").forEach(toggle => toggle.addEventListener("click", () => {
+      const input = toggle.closest(".password-field").querySelector("input");
+      const reveal = input.type === "password";
+      input.type = reveal ? "text" : "password";
+      toggle.textContent = reveal ? "Hide" : "Show";
+      toggle.setAttribute("aria-pressed", String(reveal));
+      toggle.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+      input.focus();
+    }));
+  }
+
+  function openProfile() {
+    const user = getUser() || {};
+    const role = user.role || "Student";
+    const departmentFields = role === "Student"
+      ? `<label>Department<select name="department" required>${DEPARTMENTS.map(value => `<option value="${value}" ${user.department === value ? "selected" : ""}>${value}</option>`).join("")}</select></label>
+         <label>Level<select name="level" required>${LEVELS.map(value => `<option value="${value}" ${Number(user.level) === value ? "selected" : ""}>Level ${value}</option>`).join("")}</select></label>`
+      : "";
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form"><label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form></section></div>`;
+    wireShell();
+
+    modalRoot.querySelector("#profile-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const name = String(data.get("fullName") || "").trim();
+      if (!name) { notify("Please enter your full name.", "error"); return; }
+      const payload = { name };
+      if (role === "Student") {
+        payload.department = String(data.get("department") || "");
+        payload.level = Number(data.get("level"));
+      }
+
+      if (!hasBackend()) {
+        onUpdated({ ...user, ...payload });
+        closeModal();
+        notify("Profile updated on this device.");
+        return;
+      }
+
+      const submitButton = form.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
+      try {
+        const result = await updateProfile(payload);
+        onUpdated({ ...user, ...payload, ...(result || {}) });
+        closeModal();
+        notify("Your profile has been updated.");
+      } catch (error) {
+        if (submitButton) submitButton.disabled = false;
+        notify(error && error.message ? error.message : "Could not update your profile.", "error");
+      }
+    });
+  }
+
+  function openPassword() {
+    const field = (name, label, placeholder) => `<label>${label}<span class="password-field"><input type="password" name="${name}" required minlength="8" autocomplete="${name === "currentPassword" ? "current-password" : "new-password"}" placeholder="${placeholder}"><button type="button" class="password-toggle" data-toggle aria-label="Show password" aria-pressed="false">Show</button></span></label>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · SECURITY</div><h2>Change your password</h2><p class="modal-subtitle">Choose a new password of at least 8 characters.</p><form id="password-form" class="login-form">${field("currentPassword", "Current password", "Enter your current password")}${field("newPassword", "New password", "At least 8 characters")}${field("confirmPassword", "Confirm new password", "Re-enter the new password")}<button class="button button-primary modal-full-button" type="submit">Update password ${icon("arrow")}</button><small>You'll stay signed in on this device.</small></form></section></div>`;
+    wireShell();
+
+    modalRoot.querySelector("#password-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const currentPassword = String(data.get("currentPassword") || "");
+      const newPassword = String(data.get("newPassword") || "");
+      const confirmPassword = String(data.get("confirmPassword") || "");
+      if (newPassword.length < 8) { notify("Your new password must be at least 8 characters.", "error"); return; }
+      if (newPassword !== confirmPassword) { notify("The new passwords do not match.", "error"); return; }
+
+      if (!hasBackend()) {
+        notify("Changing a password needs the server. Start the backend and try again.", "error");
+        return;
+      }
+
+      const submitButton = form.querySelector('button[type="submit"]');
+      if (submitButton) submitButton.disabled = true;
+      try {
+        await changePassword(currentPassword, newPassword);
+        closeModal();
+        notify("Your password has been changed.");
+      } catch (error) {
+        if (submitButton) submitButton.disabled = false;
+        notify(error && error.message ? error.message : "Could not change your password.", "error");
+      }
+    });
+  }
+
+  return { openProfile, openPassword };
 }
