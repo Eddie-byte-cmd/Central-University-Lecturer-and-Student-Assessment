@@ -53,6 +53,10 @@ function setUser(name, role, email, department = "") {
   document.querySelector("#user-role").textContent = "Lecturer account";
   document.querySelector(".avatar").textContent = initials(name);
   document.querySelector(".top-avatar").textContent = initials(name);
+  const menuAvatar = document.querySelector(".profile-menu-avatar");
+  const menuName = document.querySelector(".profile-menu-name");
+  if (menuAvatar) menuAvatar.textContent = initials(name);
+  if (menuName) menuName.textContent = name;
 }
 
 function deriveName(email) {
@@ -125,8 +129,7 @@ function setView(view) {
   state.view = view;
   document.querySelectorAll(".nav-item[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   document.querySelector("#page-crumb").textContent = ({ lecturer: "Lecturer portal" })[view] || "Workspace";
-  const mobileView = document.querySelector("#mobile-view-select");
-  if (mobileView) mobileView.value = view;
+  document.querySelectorAll(".profile-menu-item[data-view]").forEach(item => item.classList.toggle("active", item.dataset.view === view));
   showSkeleton();
   window.setTimeout(render, 250);
 }
@@ -355,12 +358,30 @@ document.addEventListener("keydown", event => {
 document.addEventListener("click", event => {
   if (!event.target.closest("[data-course-search]")) closeCourseSearch();
 });
-document.querySelectorAll(".nav-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
+document.querySelectorAll(".nav-item[data-view], .profile-menu-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
   setView(button.dataset.view);
 }));
-document.querySelector("#mobile-view-select").addEventListener("change",event=>{
-  if(event.target.value==="switch-account"){auth.openLogin("Lecturer");return;}
-  setView(event.target.value);
+// Profile section: the topbar avatar toggles a menu that now hosts the portal
+// switcher (previously a mobile <select>).
+function setProfileMenu(menu, open) {
+  if (!menu) return;
+  menu.hidden = !open;
+  const toggle = menu.closest(".profile-section")?.querySelector(".profile-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(open));
+}
+function closeProfileMenus(except) {
+  document.querySelectorAll(".profile-menu").forEach(menu => { if (menu !== except) setProfileMenu(menu, false); });
+}
+document.querySelectorAll(".profile-toggle").forEach(toggle => toggle.addEventListener("click", () => {
+  const menu = toggle.closest(".profile-section")?.querySelector(".profile-menu");
+  if (!menu) return;
+  const willOpen = menu.hidden;
+  closeProfileMenus(menu);
+  setProfileMenu(menu, willOpen);
+}));
+document.addEventListener("click", event => {
+  if (event.target.closest(".profile-toggle")) return;
+  closeProfileMenus();
 });
 
 const auth = mountAuth({

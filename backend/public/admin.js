@@ -207,9 +207,18 @@ function setUser(name, role, email) {
   const nameEl = document.querySelector("#user-name");
   const roleEl = document.querySelector("#user-role");
   const avatarEl = document.querySelector("#user-avatar");
+  const menuAvatar = document.querySelector(".profile-menu-avatar");
+  const menuName = document.querySelector(".profile-menu-name");
+  const menuRole = document.querySelector(".profile-menu-role");
+  const topAvatar = document.querySelector(".top-avatar");
+  const roleLabel = role === "Admin" ? "Administrator" : `${role} account`;
   if (nameEl) nameEl.textContent = name;
-  if (roleEl) roleEl.textContent = role === "Admin" ? "Administrator" : `${role} account`;
+  if (roleEl) roleEl.textContent = roleLabel;
   if (avatarEl) avatarEl.textContent = initials(name);
+  if (menuAvatar) menuAvatar.textContent = initials(name);
+  if (menuName) menuName.textContent = name;
+  if (menuRole) menuRole.textContent = roleLabel;
+  if (topAvatar) topAvatar.textContent = initials(name);
 }
 
 function deriveName(email) {
@@ -618,10 +627,8 @@ function syncChrome() {
   const tabLabel = (TABS.find(([key]) => key === state.tab) || [, "Overview"])[1];
   const label = state.view === "studentDetails" ? "Student evaluations" : state.view === "lecturerDetails" ? "Class evaluations" : tabLabel;
   if (crumb) crumb.textContent = label;
-  document.querySelectorAll('.nav-item[data-action="admin-tab"]').forEach(button =>
+  document.querySelectorAll('.nav-item[data-action="admin-tab"], .profile-menu-item[data-action="admin-tab"]').forEach(button =>
     button.classList.toggle("active", state.view === "admin" && button.dataset.tab === state.tab));
-  const select = document.querySelector("#admin-tab-select");
-  if (select && state.view === "admin") select.value = state.tab;
 }
 
 function refresh() { render(); syncChrome(); }
@@ -707,7 +714,6 @@ document.addEventListener("change", event => {
     changeCourseLecturer(courses.find(course => course.id === event.target.dataset.id), event.target.value);
     return;
   }
-  if (id === "admin-tab-select") { setTab(event.target.value); return; }
   if (event.target.classList.contains("admin-search")) return;
   if (id === "semester-select") { state.selectedSemester = event.target.value; refresh(); toast(`Showing ${event.target.value} semester summary.`); return; }
   if (id === "admin-course-level" || id === "admin-review-level") { state.adminLevelFilter = event.target.value; refresh(); return; }
@@ -725,6 +731,29 @@ document.addEventListener("change", event => {
 });
 
 document.addEventListener("keydown", event => { if (event.key === "Escape" && modalRoot.innerHTML) closeModal(); });
+
+// Profile section: the topbar avatar toggles a menu that now hosts the section
+// switcher (previously a mobile <select>).
+function setProfileMenu(menu, open) {
+  if (!menu) return;
+  menu.hidden = !open;
+  const toggle = menu.closest(".profile-section")?.querySelector(".profile-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(open));
+}
+function closeProfileMenus(except) {
+  document.querySelectorAll(".profile-menu").forEach(menu => { if (menu !== except) setProfileMenu(menu, false); });
+}
+document.querySelectorAll(".profile-toggle").forEach(toggle => toggle.addEventListener("click", () => {
+  const menu = toggle.closest(".profile-section")?.querySelector(".profile-menu");
+  if (!menu) return;
+  const willOpen = menu.hidden;
+  closeProfileMenus(menu);
+  setProfileMenu(menu, willOpen);
+}));
+document.addEventListener("click", event => {
+  if (event.target.closest(".profile-toggle")) return;
+  closeProfileMenus();
+});
 
 async function boot() {
   seedAdmins(accountFixtures);

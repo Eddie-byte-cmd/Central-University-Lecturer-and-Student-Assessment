@@ -67,6 +67,12 @@ function setUser(name, role, email, department = "", level = null) {
     : `${role} account`;
   document.querySelector(".avatar").textContent = initials(name);
   document.querySelector(".top-avatar").textContent = initials(name);
+  const menuAvatar = document.querySelector(".profile-menu-avatar");
+  const menuName = document.querySelector(".profile-menu-name");
+  const menuRole = document.querySelector(".profile-menu-role");
+  if (menuAvatar) menuAvatar.textContent = initials(name);
+  if (menuName) menuName.textContent = name;
+  if (menuRole) menuRole.textContent = document.querySelector("#user-role").textContent;
 }
 
 function deriveName(email) {
@@ -144,6 +150,10 @@ function configureSignedOut() {
   const roleEl = document.querySelector("#user-role");
   if (nameEl) nameEl.textContent = "Not signed in";
   if (roleEl) roleEl.textContent = "Choose a portal to continue";
+  const menuName = document.querySelector(".profile-menu-name");
+  const menuRole = document.querySelector(".profile-menu-role");
+  if (menuName) menuName.textContent = "Not signed in";
+  if (menuRole) menuRole.textContent = "Choose a portal to continue";
   const signOutButton = document.querySelector('[data-action="sign-out"]');
   if (signOutButton) signOutButton.hidden = true;
 }
@@ -162,8 +172,7 @@ function setView(view) {
   }
   document.querySelectorAll(".nav-item[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   document.querySelector("#page-crumb").textContent = ({ student: "Student portal", survey: "Baseline survey" })[view] || "Workspace";
-  const mobileView = document.querySelector("#mobile-view-select");
-  if (mobileView) mobileView.value = view;
+  document.querySelectorAll(".profile-menu-item[data-view]").forEach(item => item.classList.toggle("active", item.dataset.view === view));
   showSkeleton();
   window.setTimeout(render, 250);
 }
@@ -361,14 +370,31 @@ document.addEventListener("input", event => {
     return;
   }
 });
-document.querySelectorAll(".nav-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
+document.querySelectorAll(".nav-item[data-view], .profile-menu-item[data-view], .mobile-brand").forEach(button=>button.addEventListener("click",()=>{
   if(!state.currentUser){auth.openGate();return;}
   setView(button.dataset.view);
 }));
-document.querySelector("#mobile-view-select").addEventListener("change",event=>{
-  if(event.target.value==="student-sign-in"){auth.openLogin("Student");return;}
-  if(!state.currentUser){auth.openGate();return;}
-  setView(event.target.value);
+// Profile section: the topbar avatar toggles a menu that now hosts the portal
+// switcher (previously a mobile <select>).
+function setProfileMenu(menu, open) {
+  if (!menu) return;
+  menu.hidden = !open;
+  const toggle = menu.closest(".profile-section")?.querySelector(".profile-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(open));
+}
+function closeProfileMenus(except) {
+  document.querySelectorAll(".profile-menu").forEach(menu => { if (menu !== except) setProfileMenu(menu, false); });
+}
+document.querySelectorAll(".profile-toggle").forEach(toggle => toggle.addEventListener("click", () => {
+  const menu = toggle.closest(".profile-section")?.querySelector(".profile-menu");
+  if (!menu) return;
+  const willOpen = menu.hidden;
+  closeProfileMenus(menu);
+  setProfileMenu(menu, willOpen);
+}));
+document.addEventListener("click", event => {
+  if (event.target.closest(".profile-toggle")) return;
+  closeProfileMenus();
 });
 
 const auth = mountAuth({

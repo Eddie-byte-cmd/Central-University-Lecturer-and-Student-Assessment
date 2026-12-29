@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../styles.css?v=51">
+    <link rel="stylesheet" href="../../styles.css?v=52">
     <title>Central University · Faculty Admin</title>
   </head>
   <body>
@@ -36,9 +36,24 @@
       <main class="main-area">
         <header class="topbar">
           <button class="mobile-brand" data-action="admin-tab" data-tab="overview"><img class="mobile-brand-logo" src="../../Images/PROJECT-LOGO.png" alt=""><strong>Central University</strong></button>
-          <label class="mobile-portal-select"><span class="sr-only">Choose section</span><select id="admin-tab-select"><option value="overview">Overview</option><option value="analytics">Analytics &amp; reports</option><option value="courses">Courses</option><option value="reviews">Review moderation</option><option value="users">Users &amp; roles</option><option value="access">Admin access</option></select></label>
           <div class="breadcrumb"><span>Faculty</span><span class="crumb-slash">/</span><strong id="page-crumb">Overview</strong></div>
-          <div class="top-actions"><button class="button button-outline" data-action="back-to-app">← Back to portals</button></div>
+          <div class="top-actions">
+            <button class="button button-outline" data-action="back-to-app">← Back to portals</button>
+            <div class="profile-section">
+              <button class="avatar top-avatar profile-toggle" data-action="toggle-profile" aria-haspopup="true" aria-expanded="false" aria-label="Open profile menu">FO</button>
+              <div class="profile-menu" hidden>
+                <div class="profile-menu-head"><span class="avatar profile-menu-avatar">FO</span><span><strong class="profile-menu-name">Faculty Office</strong><small class="profile-menu-role">Administrator</small></span></div>
+                <div class="profile-menu-list">
+                  <button class="profile-menu-item active" data-action="admin-tab" data-tab="overview">Overview</button>
+                  <button class="profile-menu-item" data-action="admin-tab" data-tab="analytics">Analytics &amp; reports</button>
+                  <button class="profile-menu-item" data-action="admin-tab" data-tab="courses">Courses</button>
+                  <button class="profile-menu-item" data-action="admin-tab" data-tab="reviews">Review moderation</button>
+                  <button class="profile-menu-item" data-action="admin-tab" data-tab="users">Users &amp; roles</button>
+                  <button class="profile-menu-item" data-action="admin-tab" data-tab="access">Admin access</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </header>
         <div class="content" id="view-content"></div>
       </main>
