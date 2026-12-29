@@ -10,8 +10,21 @@
 
 const apiBase = globalThis.CU_API_BASE_URL;
 
-const TOKEN_KEY = "cu-token";
-const REFRESH_KEY = "cu-refresh";
+// Each portal page sets `globalThis.CU_PORTAL` ("student" / "lecturer" /
+// "admin") before its module scripts run, so every portal keeps its OWN
+// session. Without the namespace all portals share one localStorage entry on
+// the same origin, so signing into the admin portal also signed the visitor
+// into the student portal (and vice versa). When the flag is absent we fall
+// back to a single "app" namespace.
+const PORTAL = String(globalThis.CU_PORTAL || "app").toLowerCase().replace(/[^a-z0-9-]/g, "") || "app";
+const TOKEN_KEY = `cu-${PORTAL}-token`;
+const REFRESH_KEY = `cu-${PORTAL}-refresh`;
+const USER_KEY = `cu-${PORTAL}-user`;
+
+/** localStorage key holding this portal's cached profile. */
+export function userKey() {
+  return USER_KEY;
+}
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = "ERROR", details = [], offline = false } = {}) {
@@ -193,6 +206,23 @@ export function updateCourse(courseId, patch) {
 
 export function deleteCourse(courseId) {
   return request(`/api/courses/${encodeURIComponent(courseId)}`, { method: "DELETE" });
+}
+
+// --- Administration --------------------------------------------------------
+
+// Lists accounts for the faculty approval queue. `role` and `status` are
+// optional filters, e.g. `{ role: "Lecturer", status: "pending" }`.
+export function listAdminUsers(params = {}) {
+  return request(`/api/admin/users${buildQuery({ role: params.role, status: params.status })}`);
+}
+
+// Approves or rejects a lecturer account. `status` is "approved" | "rejected"
+// (or "pending" to put an account back in the queue).
+export function setUserApproval(uid, status) {
+  return request(`/api/admin/users/${encodeURIComponent(uid)}/approval`, {
+    method: "PATCH",
+    body: { status }
+  });
 }
 
 export function submitSurvey(survey) {

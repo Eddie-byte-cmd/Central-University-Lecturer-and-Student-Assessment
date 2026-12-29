@@ -35,6 +35,7 @@ const {
   DEPARTMENTS,
   LEVELS,
   ROLES,
+  APPROVAL_STATUS,
   WEB_API_KEY,
   AUTH_EMULATOR,
   IDENTITY_TOOLKIT_ORIGIN,
@@ -54,6 +55,23 @@ function assertSchoolEmail(email) {
   if (!email.toLowerCase().endsWith(`@${SCHOOL_EMAIL_DOMAIN}`)) {
     throw ApiError.validation("A Central University email address is required.", [
       { field: "email", code: "INVALID_DOMAIN", message: `Email must end with @${SCHOOL_EMAIL_DOMAIN}.` }
+    ]);
+  }
+}
+
+// Student accounts must carry a real student identifier. The university issues
+// name- and index-based addresses (e.g. ama.mensah@…, int24010251@…); a purely
+// numeric local part such as "12345@central.edu.gh" is junk and is rejected so
+// it can neither be registered nor used to obtain a student session.
+function assertStudentEmail(email) {
+  const local = String(email).split("@")[0] || "";
+  if (!/[a-z]/i.test(local)) {
+    throw ApiError.validation("Enter your university student email address.", [
+      {
+        field: "email",
+        code: "INVALID_STUDENT_EMAIL",
+        message: "Use the student email address issued by Central University (for example firstname.lastname@central.edu.gh)."
+      }
     ]);
   }
 }
@@ -79,6 +97,7 @@ router.post("/api/auth/register", async (req, res, next) => {
     // Students and admins stay on the school domain; lecturers may register
     // with any email address, including their Central University one.
     if (role !== ROLES.LECTURER) assertSchoolEmail(normalisedEmail);
+    if (role === ROLES.STUDENT) assertStudentEmail(normalisedEmail);
 
     if (role === ROLES.STUDENT && !DEPARTMENTS.includes(department)) {
       throw ApiError.validation("A valid department is required for students.", [
@@ -97,6 +116,11 @@ router.post("/api/auth/register", async (req, res, next) => {
 
     const isAdminEmail = ADMIN_EMAILS.map((value) => value.toLowerCase()).includes(normalisedEmail);
 
+    // Lecturers are gated behind faculty approval: their self-service sign-up
+    // creates the account in a "pending" state and it is only usable once an
+    // administrator approves it. Students and admins are active immediately.
+    const requiresApproval = role === ROLES.LECTURER && !isAdminEmail;
+
     const profile = {
       uid: "",
       email: normalisedEmail,
@@ -105,7 +129,8 @@ router.post("/api/auth/register", async (req, res, next) => {
       department: role === ROLES.STUDENT ? department : "",
       level: studentLevel,
       school: school || SCHOOL_NAME,
-      disabled: false
+      disabled: false,
+      approvalStatus: requiresApproval ? APPROVAL_STATUS.PENDING : APPROVAL_STATUS.APPROVED
     };
 
     let userRecord;
@@ -142,7 +167,8 @@ router.post("/api/auth/register", async (req, res, next) => {
       email: profile.email,
       role: profile.role,
       department: profile.department,
-      level: profile.level
+      level: profile.level,
+      approvalStatus: profile.approvalStatus
     });
   } catch (error) {
     next(error);
@@ -187,6 +213,10 @@ router.post("/api/auth/login", async (req, res, next) => {
     let level = null;
     let name = null;
     let avatar = "";
+    let approvalStatus = null;
+    // Set once the account record (and therefore the true role) is read, so a
+    // failed profile lookup never triggers the student-email check below.
+    let roleKnown = false;
     try {
       const record = await auth.getUser(data.localId);
       const claims = record.customClaims || {};
@@ -196,7 +226,10 @@ router.post("/api/auth/login", async (req, res, next) => {
 
       const ref = db.collection("users").doc(record.uid);
       const snapshot = await ref.get();
-      if (snapshot.exists) avatar = snapshot.data().avatar || "";
+      if (snapshot.exists) {
+        avatar = snapshot.data().avatar || "";
+        approvalStatus = snapshot.data().approvalStatus || null;
+      }
 
       // Privileged addresses (see ADMIN_EMAILS / PRIVILEGED_ADMIN_EMAILS) are
       // always administrators. Promote on sign-in so an account created before
@@ -221,8 +254,26 @@ router.post("/api/auth/login", async (req, res, next) => {
           );
         }
       }
+      roleKnown = true;
     } catch (error) {
       console.error("Could not load sign-in profile:", error && error.message ? error.message : error);
+    }
+
+    // A junk student address (e.g. "12345@central.edu.gh") can never hold a
+    // student session. Applied only once the account's role is known.
+    if (roleKnown && role === ROLES.STUDENT) assertStudentEmail(normalisedEmail);
+
+    // Lecturers cannot sign in until the faculty office approves their sign-up.
+    // Accounts created before approvals existed carry no status and pass through.
+    if (roleKnown && role === ROLES.LECTURER && approvalStatus && approvalStatus !== APPROVAL_STATUS.APPROVED) {
+      if (approvalStatus === APPROVAL_STATUS.REJECTED) {
+        throw new ApiError(403, "LECTURER_REJECTED", "Your lecturer account was not approved. Please contact the faculty office for details.");
+      }
+      throw new ApiError(
+        403,
+        "LECTURER_PENDING_APPROVAL",
+        "Your lecturer account is awaiting approval by the faculty office. You can sign in once it has been reviewed."
+      );
     }
 
     // Notify every account type; a new account is automatically signed in by

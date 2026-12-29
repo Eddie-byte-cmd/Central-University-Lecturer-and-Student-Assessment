@@ -18,6 +18,8 @@
  *   GET  /api/analytics/reviews
  *   GET  /api/analytics/history
  *   GET  /api/analytics/my-feedback   <- lecturer only
+ *   GET  /api/admin/users             <- admin only (lecturer approval queue)
+ *   PATCH /api/admin/users/:uid/approval <- admin only
  */
 
 const express = require("express");
@@ -30,6 +32,7 @@ const authRouter = require("./routes/auth");
 const coursesRouter = require("./routes/courses");
 const surveysRouter = require("./routes/surveys");
 const analyticsRouter = require("./routes/analytics");
+const adminRouter = require("./routes/admin");
 
 const app = express();
 app.disable("x-powered-by");
@@ -48,6 +51,7 @@ app.use(authRouter);
 app.use(coursesRouter);
 app.use(surveysRouter);
 app.use(analyticsRouter);
+app.use(adminRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

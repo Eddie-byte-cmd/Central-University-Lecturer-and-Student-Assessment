@@ -7,10 +7,11 @@ import {
   hasBackend,
   getToken,
   clearSession,
+  userKey,
   me,
   getCourses
 } from "../../api.js";
-import { mountAuth, mountProfile, paintAvatar } from "../../auth.js?v=42";
+import { mountAuth, mountProfile, paintAvatar } from "../../auth.js?v=43";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -22,7 +23,7 @@ const state = {
   selectedCourseId: "",
   syncing: false,
   reviews: [],
-  currentUser: JSON.parse(localStorage.getItem("cu-user") || "null")
+  currentUser: JSON.parse(localStorage.getItem(userKey()) || "null")
 };
 
 const initials = name => name.split(/\s+/).slice(-2).map(part => part[0]).join("").toUpperCase();
@@ -48,7 +49,7 @@ async function loadReviews() {
 
 function setUser(name, role, email, department = "", avatar = "") {
   state.currentUser = { name, role, email, department, avatar };
-  localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+  localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = "Lecturer account";
   applyAvatars(name, avatar);
@@ -89,6 +90,13 @@ async function restoreSession() {
   if (!hasBackend() || !getToken()) return;
   try {
     const profile = await me();
+    // This portal is for lecturers only: never adopt a student/admin session.
+    if (profile.role !== "Lecturer") {
+      clearSession();
+      state.currentUser = null;
+      localStorage.removeItem(userKey());
+      return;
+    }
     state.currentUser = {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
@@ -96,12 +104,12 @@ async function restoreSession() {
       department: profile.department || "",
       avatar: profile.avatar || ""
     };
-    localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+    localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   } catch (error) {
     if (error && error.status === 401) {
       clearSession();
       state.currentUser = null;
-      localStorage.removeItem("cu-user");
+      localStorage.removeItem(userKey());
     } else {
       console.warn("Could not verify the stored session; continuing with cached profile.", error);
     }
@@ -111,7 +119,7 @@ async function restoreSession() {
 function signOut() {
   clearSession();
   state.currentUser = null;
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   closeModal();
   toast("You have been signed out.");
 }

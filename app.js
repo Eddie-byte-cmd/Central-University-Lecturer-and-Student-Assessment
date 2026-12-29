@@ -5,28 +5,29 @@ import {
   hasBackend,
   getToken,
   clearSession,
+  userKey,
   me,
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth, mountProfile, paintAvatar } from "./auth.js?v=42";
+import { mountAuth, mountProfile, paintAvatar } from "./auth.js?v=43";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
 const toastRegion = document.querySelector("#toast-region");
 const app = document.querySelector("#app");
 // A cached profile only counts as a live session when a token is present.
-// Without the check a stale "cu-user" entry would surface as a signed-in
+// Without the check a stale cached-profile entry would surface as a signed-in
 // generic account after a failed or expired sign-in.
 function storedSession() {
   try {
-    if (!getToken()) { localStorage.removeItem("cu-user"); return null; }
-    const user = JSON.parse(localStorage.getItem("cu-user") || "null");
+    if (!getToken()) { localStorage.removeItem(userKey()); return null; }
+    const user = JSON.parse(localStorage.getItem(userKey()) || "null");
     if (user && user.role && user.name) return user;
   } catch (error) {
     // A corrupt cache falls through to a fresh signed-out state below.
   }
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   return null;
 }
 
@@ -60,7 +61,7 @@ async function loadReviews() {
 
 function setUser(name, role, email, department = "", level = null, avatar = "") {
   state.currentUser = { name, role, email, department, level, avatar };
-  localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+  localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = role === "Student" && department
     ? (level ? `${department} · Level ${level}` : department)
@@ -112,6 +113,14 @@ async function restoreSession() {
   if (!hasBackend() || !getToken()) return;
   try {
     const profile = await me();
+    // This portal is for students only: never adopt a lecturer/admin session,
+    // even if one leaked into this namespace.
+    if (profile.role !== "Student") {
+      clearSession();
+      state.currentUser = null;
+      localStorage.removeItem(userKey());
+      return;
+    }
     state.currentUser = {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
@@ -120,12 +129,12 @@ async function restoreSession() {
       level: profile.level || null,
       avatar: profile.avatar || ""
     };
-    localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+    localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   } catch (error) {
     if (error && error.status === 401) {
       clearSession();
       state.currentUser = null;
-      localStorage.removeItem("cu-user");
+      localStorage.removeItem(userKey());
     } else {
       console.warn("Could not verify the stored session; continuing with cached profile.", error);
     }
@@ -135,7 +144,7 @@ async function restoreSession() {
 function signOut() {
   clearSession();
   state.currentUser = null;
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   configureSignedOut();
   render();
   closeModal();

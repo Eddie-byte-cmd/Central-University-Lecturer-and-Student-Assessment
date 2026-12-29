@@ -14,6 +14,7 @@
 
 const { auth, db } = require("../firebase");
 const { ApiError } = require("./errors");
+const { ROLES, APPROVAL_STATUS } = require("../config");
 
 async function optionalAuth(req, res, next) {
   req.user = null;
@@ -53,15 +54,31 @@ async function hydrateProfile(user) {
     if (profile.department !== undefined) user.department = profile.department;
     if (profile.level) user.level = Number(profile.level);
     user.disabled = Boolean(profile.disabled);
+    // Absent on accounts created before lecturer approvals existed; those are
+    // grandfathered in (see assertAccountActive).
+    user.approvalStatus = profile.approvalStatus || null;
   }
   return user;
+}
+
+/**
+ * Rejects a request from an account that may not use the platform yet: a
+ * disabled account, or a lecturer whose sign-up has not been approved. The
+ * check mirrors the gate in `POST /api/auth/login` so a token obtained directly
+ * from Firebase Auth cannot sidestep the faculty approval queue.
+ */
+function assertAccountActive(user) {
+  if (user.disabled) throw ApiError.forbidden("This account has been disabled.");
+  if (user.role === ROLES.LECTURER && user.approvalStatus && user.approvalStatus !== APPROVAL_STATUS.APPROVED) {
+    throw new ApiError(403, "LECTURER_NOT_APPROVED", "Your lecturer account is awaiting approval by the faculty office.");
+  }
 }
 
 async function requireAuth(req, res, next) {
   try {
     if (!req.user) throw ApiError.unauthenticated();
     await hydrateProfile(req.user);
-    if (req.user.disabled) throw ApiError.forbidden("This account has been disabled.");
+    assertAccountActive(req.user);
     return next();
   } catch (error) {
     return next(error);
@@ -76,6 +93,7 @@ function requireRole(...roles) {
       if (!roles.includes(req.user.role)) {
         throw ApiError.forbidden("Your account role cannot perform this action.");
       }
+      assertAccountActive(req.user);
       return next();
     } catch (error) {
       return next(error);

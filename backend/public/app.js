@@ -6,6 +6,7 @@ import {
   getToken,
   setSession,
   clearSession,
+  userKey,
   register,
   login,
   me,
@@ -23,20 +24,20 @@ const toastRegion = document.querySelector("#toast-region");
 const app = document.querySelector("#app");
 
 // A cached profile only counts as a live session when an auth token is also
-// present. Without this guard a stale `cu-user` left on the device makes the
-// app look like it auto-signed in as a generic account.
+// present. Without this guard a stale cached profile left on the device makes
+// the app look like it auto-signed in as a generic account.
 function storedSession() {
   if (!getToken()) {
-    localStorage.removeItem("cu-user");
+    localStorage.removeItem(userKey());
     return null;
   }
   try {
-    const user = JSON.parse(localStorage.getItem("cu-user") || "null");
+    const user = JSON.parse(localStorage.getItem(userKey()) || "null");
     if (user && user.role && user.name) return user;
   } catch (error) {
     /* malformed cache — fall through and clear it */
   }
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   return null;
 }
 
@@ -160,7 +161,7 @@ async function loadReviews() {
 
 function setUser(name, role, email, department = "") {
   state.currentUser = { name, role, email, department };
-  localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+  localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   document.querySelector("#user-name").textContent = name;
   document.querySelector("#user-role").textContent = role === "Student" && department
     ? department
@@ -214,12 +215,12 @@ async function restoreSession() {
       email: profile.email || "",
       department: profile.department || ""
     };
-    localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+    localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   } catch (error) {
     if (error && error.status === 401) {
       clearSession();
       state.currentUser = null;
-      localStorage.removeItem("cu-user");
+      localStorage.removeItem(userKey());
     } else {
       console.warn("Could not verify the stored session; continuing with cached profile.", error);
     }
@@ -285,7 +286,7 @@ function signOut() {
   state.history = null;
   state.myFeedback = null;
   state.lastAttention = null;
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   configureSignedOut();
   render();
   closeModal();

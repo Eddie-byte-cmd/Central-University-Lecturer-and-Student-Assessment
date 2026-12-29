@@ -1,7 +1,7 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
-import { hasBackend, getToken, clearSession, me, getCourses, createCourse, updateCourse, deleteCourse } from "../../api.js";
-import { mountProfile, paintAvatar } from "../../auth.js?v=42";
+import { hasBackend, getToken, clearSession, userKey, me, getCourses, createCourse, updateCourse, deleteCourse, listAdminUsers, setUserApproval } from "../../api.js";
+import { mountProfile, paintAvatar } from "../../auth.js?v=43";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -31,11 +31,14 @@ const state = {
   adminTypeFilter: "all",
   adminStatusFilter: "all",
   adminRoleFilter: "all",
+  lecturerStatusFilter: "all",
+  // Lecturer accounts awaiting (or cleared for) approval, read from the backend.
+  lecturers: [],
   moderation: {},
   accounts: accountFixtures.map(account => ({ ...account })),
   reviews: [],
   analytics: null,
-  currentUser: JSON.parse(localStorage.getItem("cu-user") || "null")
+  currentUser: JSON.parse(localStorage.getItem(userKey()) || "null")
 };
 
 const fmt = value => new Intl.NumberFormat("en-GH").format(value);
@@ -183,6 +186,20 @@ async function loadCatalog() {
   }
 }
 
+// Lecturer self-service sign-ups arrive in a "pending" state and stay locked
+// out of the platform until a faculty administrator approves them. The queue is
+// read from the backend, so every administrator sees the same accounts no
+// matter which device they sign in from.
+async function loadLecturerApprovals() {
+  if (!hasBackend() || !getToken()) return;
+  try {
+    const data = await listAdminUsers({ role: "Lecturer" });
+    state.lecturers = data && Array.isArray(data.users) ? data.users : [];
+  } catch (error) {
+    console.warn("Lecturer approval queue unavailable.", error);
+  }
+}
+
 async function loadReviews() {
   try {
     const saved = await reviewStore.all();
@@ -204,7 +221,7 @@ function toast(message, kind = "success") {
 
 function setUser(name, role, email, avatar = "") {
   state.currentUser = { name, role, email, avatar };
-  localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+  localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   const nameEl = document.querySelector("#user-name");
   const roleEl = document.querySelector("#user-role");
   const avatarEl = document.querySelector("#user-avatar");
@@ -231,18 +248,26 @@ async function restoreSession() {
   if (!hasBackend() || !getToken()) return;
   try {
     const profile = await me();
+    // This portal is for administrators only: never adopt a student/lecturer
+    // session, even if one leaked into this namespace.
+    if (profile.role !== "Admin") {
+      clearSession();
+      state.currentUser = null;
+      localStorage.removeItem(userKey());
+      return;
+    }
     state.currentUser = {
       name: profile.name || deriveName(profile.email),
       role: profile.role,
       email: profile.email || "",
       avatar: profile.avatar || ""
     };
-    localStorage.setItem("cu-user", JSON.stringify(state.currentUser));
+    localStorage.setItem(userKey(), JSON.stringify(state.currentUser));
   } catch (error) {
     if (error && error.status === 401) {
       clearSession();
       state.currentUser = null;
-      localStorage.removeItem("cu-user");
+      localStorage.removeItem(userKey());
     } else {
       console.warn("Could not verify the stored session; continuing with cached profile.", error);
     }
@@ -252,7 +277,7 @@ async function restoreSession() {
 function signOut() {
   clearSession();
   state.currentUser = null;
-  localStorage.removeItem("cu-user");
+  localStorage.removeItem(userKey());
   modalRoot.innerHTML = "";
   toast("You have been signed out.");
   window.location.href = "./admin-entry.html";
@@ -477,6 +502,44 @@ function adminReviews() {
     <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table class="table-cards"><thead><tr><th>COURSE</th><th>LECTURER</th><th>TYPE</th><th>RATING</th><th>DATE</th><th>STATUS</th><th>NOTE</th></tr></thead><tbody>${rows.map(review => { const mod = state.moderation[review.id] || {}; const current = statusFor(review); return `<tr><td data-label="Course"><strong>${safe(review.courseCode)}</strong><small>${safe(review.course)}</small></td><td data-label="Lecturer">${safe(review.lecturer)}<small>Level ${review.level}</small></td><td data-label="Type"><span class="type-badge ${review.type}">${review.type === "student" ? "Student → Lecturer" : "Lecturer → Class"}</span></td><td data-label="Rating" class="${Number(review.rating) < 2.5 ? "low-rating" : ""}">★ ${Number(review.rating).toFixed(1)}</td><td data-label="Date">${new Date(`${review.date}T12:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</td><td data-label="Status"><select class="moderation-select ${current}" data-action="admin-status" data-id="${review.id}">${options.map(([value, label]) => `<option value="${value}" ${current === value ? "selected" : ""}>${label}</option>`).join("")}</select></td><td data-label="Note"><button class="text-button" data-action="admin-note" data-id="${review.id}">${mod.note ? "Edit note" : "Add note"}</button>${mod.note ? `<small class="moderation-note">${safe(mod.note)}</small>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="7" class="empty-state">No reviews match your filters.</td></tr>`}</tbody></table></div></section>`;
 }
 
+// Lecturer approval queue, shown at the top of the "Users & roles" tab. New
+// self-service sign-ups appear as "pending" until an administrator acts on them.
+function lecturerApprovals() {
+  const labels = { pending: "Pending", approved: "Approved", rejected: "Rejected" };
+  const badge = { pending: "invited", approved: "active", rejected: "suspended" };
+  const rank = status => (status === "pending" ? 0 : status === "rejected" ? 1 : 2);
+  const filter = state.lecturerStatusFilter;
+  const pending = state.lecturers.filter(user => user.approvalStatus === "pending").length;
+  const rows = state.lecturers
+    .filter(user => filter === "all" || user.approvalStatus === filter)
+    .sort((a, b) => rank(a.approvalStatus) - rank(b.approvalStatus) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const toolbar = `<div class="admin-toolbar"><label class="select-wrap">${icon("filter")}<select id="admin-lecturer-status"><option value="all">All lecturers</option>${["pending", "approved", "rejected"].map(value => `<option value="${value}" ${filter === value ? "selected" : ""}>${labels[value]}</option>`).join("")}</select></label><button class="button button-outline" data-action="admin-refresh-lecturers">Refresh</button><span class="admin-count">${pending} awaiting approval</span></div>`;
+  const actions = user => user.approvalStatus === "approved"
+    ? `<button class="icon-button danger" data-action="admin-set-approval" data-uid="${user.uid}" data-status="rejected" aria-label="Revoke approval for ${safe(user.name || user.email)}" title="Revoke approval">×</button>`
+    : `<button class="small-button" data-action="admin-set-approval" data-uid="${user.uid}" data-status="approved">Approve</button>${user.approvalStatus === "pending" ? `<button class="icon-button danger" data-action="admin-set-approval" data-uid="${user.uid}" data-status="rejected" aria-label="Reject ${safe(user.name || user.email)}" title="Reject">×</button>` : ""}`;
+  const body = rows.map(user => `<tr><td data-label="Name">${safe(user.name || "—")}</td><td data-label="Email">${safe(user.email || "—")}</td><td data-label="Department">${safe(user.department || "—")}</td><td data-label="Signed up">${fmtDateTime(user.createdAt)}</td><td data-label="Status"><span class="status-badge ${badge[user.approvalStatus] || "invited"}">${labels[user.approvalStatus] || user.approvalStatus}</span></td><td class="admin-row-actions">${actions(user)}</td></tr>`).join("")
+    || `<tr><td colspan="6" class="empty-state">${hasBackend() ? "No lecturer accounts to review." : "Approvals become available once the backend is connected."}</td></tr>`;
+  return `<section class="section-block"><div class="section-heading"><div><div class="eyebrow">APPROVALS</div><h2>Lecturer sign-ups</h2></div></div>${toolbar}
+    <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table class="table-cards"><thead><tr><th>NAME</th><th>EMAIL</th><th>DEPARTMENT</th><th>SIGNED UP</th><th>STATUS</th><th></th></tr></thead><tbody>${body}</tbody></table></div></section></section>`;
+}
+
+// Records an administrator's decision on a lecturer account and mirrors it in
+// the queue so the row updates without a reload.
+async function updateLecturerApproval(uid, status) {
+  const lecturer = state.lecturers.find(user => user.uid === uid);
+  if (!lecturer) return;
+  const name = lecturer.name || lecturer.email || "this lecturer";
+  if (status === "rejected" && !window.confirm(`Reject ${name}'s lecturer account? They will not be able to sign in.`)) return;
+  try {
+    await setUserApproval(uid, status);
+    lecturer.approvalStatus = status;
+    toast(status === "approved" ? `${name} approved.` : `${name} rejected.`);
+  } catch (error) {
+    toast(error && error.message ? error.message : "Could not update the approval.", "error");
+  }
+  refresh();
+}
+
 function adminUsers() {
   const role = state.adminRoleFilter;
   const query = state.adminSearch.trim().toLowerCase();
@@ -484,7 +547,8 @@ function adminUsers() {
     (role === "all" || account.role === role) &&
     `${account.name} ${account.email} ${account.department}`.toLowerCase().includes(query)
   );
-  return `<div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-user-search" placeholder="Search name or email..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-role-filter"><option value="all">All roles</option>${["Admin", "Lecturer", "Student"].map(value => `<option value="${value}" ${role === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${state.accounts.length} accounts</span></div>
+  return `${lecturerApprovals()}
+    <div class="admin-toolbar"><label class="search-box">${icon("search")}<input type="search" class="admin-search" id="admin-user-search" placeholder="Search name or email..." value="${safe(state.adminSearch)}"></label><label class="select-wrap">${icon("filter")}<select id="admin-role-filter"><option value="all">All roles</option>${["Admin", "Lecturer", "Student"].map(value => `<option value="${value}" ${role === value ? "selected" : ""}>${value}</option>`).join("")}</select></label><span class="admin-count">${rows.length} of ${state.accounts.length} accounts</span></div>
     <section class="detail-table panel admin-table-wrap"><div class="table-wrap"><table class="table-cards"><thead><tr><th>NAME</th><th>EMAIL</th><th>ROLE</th><th>DEPARTMENT</th><th>STATUS</th><th></th></tr></thead><tbody>${rows.map(account => `<tr><td data-label="Name">${safe(account.name)}</td><td data-label="Email">${safe(account.email)}</td><td data-label="Role"><span class="role-badge ${account.role.toLowerCase()}">${account.role}</span></td><td data-label="Department">${safe(account.department || "—")}</td><td data-label="Status"><span class="status-badge ${account.status.toLowerCase()}">${account.status}</span></td><td class="admin-row-actions"><button class="icon-button" data-action="admin-edit-user" data-id="${account.id}" aria-label="Edit ${safe(account.name)}" title="Edit">✎</button><button class="icon-button danger" data-action="admin-delete-user" data-id="${account.id}" aria-label="Remove ${safe(account.name)}" title="Remove">×</button></td></tr>`).join("") || `<tr><td colspan="6" class="empty-state">No accounts match your filters.</td></tr>`}</tbody></table></div></section>`;
 }
 
@@ -640,7 +704,7 @@ function setTab(tab) {
   refresh();
 }
 
-document.addEventListener("click", event => {
+document.addEventListener("click", async event => {
   const button = event.target.closest("[data-action]");
   if (!button) return;
   const { action, id, email } = button.dataset;
@@ -661,6 +725,8 @@ document.addEventListener("click", event => {
     if (course && window.confirm(`Remove ${course.code} from the catalog?`)) { courses.splice(courses.indexOf(course), 1); saveCatalog(); toast(`${course.code} removed from the catalog.`); refresh(); syncCatalog("delete", course); }
   }
   else if (action === "admin-add-user") userFormModal(null);
+  else if (action === "admin-set-approval") updateLecturerApproval(button.dataset.uid, button.dataset.status);
+  else if (action === "admin-refresh-lecturers") { await loadLecturerApprovals(); refresh(); toast("Lecturer sign-ups refreshed."); }
   else if (action === "admin-edit-user") userFormModal(state.accounts.find(account => account.id === id));
   else if (action === "admin-delete-user") {
     const account = state.accounts.find(item => item.id === id);
@@ -722,6 +788,7 @@ document.addEventListener("change", event => {
   if (id === "admin-review-type") { state.adminTypeFilter = event.target.value; refresh(); return; }
   if (id === "admin-review-status") { state.adminStatusFilter = event.target.value; refresh(); return; }
   if (id === "admin-role-filter") { state.adminRoleFilter = event.target.value; refresh(); return; }
+  if (id === "admin-lecturer-status") { state.lecturerStatusFilter = event.target.value; refresh(); return; }
   if (id === "type-filter") { state.typeFilter = event.target.value; refresh(); return; }
   if (id === "level-filter") { state.levelFilter = event.target.value; refresh(); return; }
   if (event.target.dataset.action === "admin-status") {
@@ -782,6 +849,7 @@ async function boot() {
   }
   setUser(user.name, user.role, user.email || "", user.avatar || "");
   await loadCatalog();
+  await loadLecturerApprovals();
   app.hidden = false;
   refresh();
 }

@@ -58,6 +58,9 @@
     <div class="toast-region" id="toast-region" aria-live="polite"></div>
     <div id="modal-root"></div>
     <script>
+      // This is the LECTURER portal: give it its own session namespace so a
+      // student or admin sign-in elsewhere never signs in here.
+      globalThis.CU_PORTAL = "lecturer";
       // Resolve the backend origin: an explicit override wins; local hosts
       // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
       // Emulator Suite, which serves the `api` function at
@@ -78,6 +81,6 @@
           : location.origin;
       })();
     </script>
-    <script type="module" src="./lecturer.js?v=42"></script>
+    <script type="module" src="./lecturer.js?v=43"></script>
   </body>
 </html>

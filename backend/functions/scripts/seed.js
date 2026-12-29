@@ -10,7 +10,9 @@
  *   - the course catalog (from the frozen data.js fixtures)
  *   - the semester reference collection
  *   - Admin accounts listed in ADMIN_EMAILS (role claim + profile doc)
- *   - the shared default password (Central@123) on every account
+ *   - OPTIONALLY the shared default password (Central@123) on every account,
+ *     only when SEED_RESET_PASSWORDS=true (off by default so a rollout never
+ *     overwrites real users' passwords).
  *
  * Uses Application Default Credentials against the real project, or the
  * Firebase emulators when FIRESTORE_EMULATOR_HOST / FIREBASE_AUTH_EMULATOR_HOST
@@ -196,8 +198,14 @@ async function main() {
     }
   }
 
-  const accounts = await seedDefaultPasswords(DEFAULT_PASSWORD);
-  console.log(`Default password set for ${accounts} account(s).`);
+  // Overwriting EVERY account with one shared default is a demo convenience and
+  // a rollout hazard, so it is opt-in: set SEED_RESET_PASSWORDS=true to enable.
+  if (String(process.env.SEED_RESET_PASSWORDS || "").toLowerCase() === "true") {
+    const accounts = await seedDefaultPasswords(DEFAULT_PASSWORD);
+    console.log(`Default password set for ${accounts} account(s).`);
+  } else {
+    console.log("Skipping the shared default-password reset (set SEED_RESET_PASSWORDS=true to enable).");
+  }
 
   console.log("Seed complete.");
 }

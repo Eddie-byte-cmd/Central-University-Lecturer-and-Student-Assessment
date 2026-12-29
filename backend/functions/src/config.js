@@ -28,6 +28,11 @@ const ROLES = { STUDENT: "Student", LECTURER: "Lecturer", ADMIN: "Admin" };
 // ADMIN_EMAILS are always granted the Admin role on registration.
 const SELF_REGISTER_ROLES = [ROLES.STUDENT, ROLES.LECTURER, ROLES.ADMIN];
 
+// Lecturer accounts created by self-service sign-up start "pending" and cannot
+// use the platform until a faculty administrator approves them. Accounts created
+// before this existed carry no status and are treated as approved.
+const APPROVAL_STATUS = { PENDING: "pending", APPROVED: "approved", REJECTED: "rejected" };
+
 // Emails that are always administrators, regardless of ADMIN_EMAILS. They skip
 // the local approval queue but still authenticate with the password stored in
 // Firebase Auth.
@@ -93,6 +98,7 @@ module.exports = {
   LEVELS,
   ROLES,
   SELF_REGISTER_ROLES,
+  APPROVAL_STATUS,
   STUDENT_QUESTION_KEYS,
   LECTURER_QUESTION_KEYS,
   TAGS,

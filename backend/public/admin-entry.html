@@ -40,6 +40,9 @@
     </main>
     <div class="toast-region" id="toast-region" aria-live="polite"></div>
     <script>
+      // This is the ADMIN entry page: give it the admin session namespace so a
+      // student or lecturer sign-in elsewhere never signs in here.
+      globalThis.CU_PORTAL = "admin";
       // Resolve the backend origin: an explicit override wins; local hosts
       // (file://, localhost, *.local and RFC1918 LAN ranges) use the Firebase
       // Emulator Suite, which serves the `api` function at
@@ -61,7 +64,7 @@
       })();
     </script>
     <script type="module">
-      import { hasBackend, register, login, setSession, clearSession, me, getToken, requestPasswordReset } from "../../api.js";
+      import { hasBackend, register, login, setSession, clearSession, userKey, me, getToken, requestPasswordReset } from "../../api.js";
       import { accounts as accountFixtures } from "../../data.js";
       import { seedAdmins, approveAdmin, recordLogin, isPrivilegedAdmin } from "./admin-db.js";
 
@@ -129,12 +132,12 @@
             const profile = await me();
             if (profile.role === "Admin") { window.location.href = "./admin.html"; return; }
             clearSession();
-            localStorage.removeItem("cu-user");
+            localStorage.removeItem(userKey());
           } catch (error) {
             // A stored session that cannot be verified is cleared on the next sign-in.
           }
         } else if (!hasBackend()) {
-          const cached = JSON.parse(localStorage.getItem("cu-user") || "null");
+          const cached = JSON.parse(localStorage.getItem(userKey()) || "null");
           if (cached && cached.role === "Admin") window.location.href = "./admin.html";
         }
       })();
@@ -209,7 +212,7 @@
           // privileged administrators cannot be verified here.
           if (privileged) { toast("Verifying this administrator's password needs the server. Start the backend and try again.", "error"); return; }
           // Local-only demo mode: no server to authenticate against.
-          localStorage.setItem("cu-user", JSON.stringify({ name, role: "Admin", email }));
+          localStorage.setItem(userKey(), JSON.stringify({ name, role: "Admin", email }));
           approveAdmin({ name, email });
           recordLogin({ name, email, method: "demo" });
           toast("Signed in to the local demo workspace.");
@@ -242,7 +245,7 @@
           const profileEmail = session.email || email;
           approveAdmin({ name: profileName, email: profileEmail });
           recordLogin({ name: profileName, email: profileEmail });
-          localStorage.setItem("cu-user", JSON.stringify({ name: profileName, role: "Admin", email: profileEmail }));
+          localStorage.setItem(userKey(), JSON.stringify({ name: profileName, role: "Admin", email: profileEmail }));
           toast("Welcome back.");
           window.location.href = "./admin.html";
         } catch (error) {

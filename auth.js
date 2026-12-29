@@ -143,6 +143,7 @@ export function mountAuth({ modalRoot, notify, nativeRole, portals = {}, onAuthe
       const password = String(data.get("password") || "");
       const isSignUp = mode === "Sign up";
       if (role === "Student" && !/@central\.edu\.gh$/i.test(email)) { notify("Please use your Central University email address.", "error"); return; }
+      if (role === "Student" && !/[a-z]/i.test(email.split("@")[0] || "")) { notify("Please use the student email address issued by Central University.", "error"); return; }
       if (isSignUp && role === "Student" && !data.get("department")) { notify("Please select your department.", "error"); return; }
       if (role === "Student" && !data.get("level")) { notify("Please select your level.", "error"); return; }
       const department = role === "Student" ? data.get("department") : "";
