@@ -275,8 +275,9 @@ function resizeImage(file, size = 256) {
  * @param {(message:string, kind?:string)=>void} options.notify  toast helper
  * @param {()=>object|null} options.getUser  the current signed-in profile
  * @param {(profile:object)=>void} options.onUpdated
+ * @param {()=>void} [options.onSignOut]  signs the user out from the host portal
  */
-export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
+export function mountProfile({ modalRoot, notify, getUser, onUpdated, onSignOut }) {
   const closeModal = () => { modalRoot.innerHTML = ""; };
 
   function wireShell() {
@@ -304,7 +305,7 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
     const avatarEditor = `<div class="avatar-editor"><span class="avatar avatar-editor-preview" id="avatar-preview"></span><div class="avatar-editor-actions"><button type="button" class="button button-outline small-button" data-avatar-upload>Upload photo</button><button type="button" class="auth-link" data-avatar-remove>Remove photo</button><input type="file" accept="image/*" data-avatar-input hidden></div></div>`;
     // The chosen photo is held locally and only persisted when the form is saved.
     let pendingAvatar = user.avatar || "";
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form">${avatarEditor}<label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form></section></div>`;
+    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · YOUR PROFILE</div><h2>Edit your profile</h2><p class="modal-subtitle">Keep your details up to date. Your sign-in email cannot be changed here.</p><form id="profile-form" class="login-form">${avatarEditor}<label>Full name<input type="text" name="fullName" required value="${escapeHtml(user.name || "")}" placeholder="Enter your full name"></label><label>Sign-in email<input type="email" value="${escapeHtml(user.email || "")}" disabled></label>${departmentFields}<button class="button button-primary modal-full-button" type="submit">Save changes ${icon("arrow")}</button><small>Your name${role === "Student" ? " and department" : ""} appear across the workspace.</small></form><div class="profile-modal-actions"><button type="button" class="button button-outline modal-full-button" data-profile-password>Change password</button><button type="button" class="button button-outline modal-full-button profile-signout" data-profile-signout>Sign out</button></div></section></div>`;
     wireShell();
 
     const preview = modalRoot.querySelector("#avatar-preview");
@@ -364,6 +365,14 @@ export function mountProfile({ modalRoot, notify, getUser, onUpdated }) {
         if (submitButton) submitButton.disabled = false;
         notify(error && error.message ? error.message : "Could not update your profile.", "error");
       }
+    });
+
+    // Secondary account actions live below Save changes so the modal is the
+    // single place to manage the whole account.
+    modalRoot.querySelector("[data-profile-password]")?.addEventListener("click", openPassword);
+    modalRoot.querySelector("[data-profile-signout]")?.addEventListener("click", () => {
+      if (typeof onSignOut === "function") { onSignOut(); return; }
+      notify("Sign out is not available here.", "error");
     });
   }
 

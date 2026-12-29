@@ -1,7 +1,7 @@
 import { courses, initialReviews, questions, classQuestions, accounts as accountFixtures } from "../../data.js";
 import { reviewStore } from "../../storage.js";
 import { hasBackend, getToken, clearSession, me, getCourses, createCourse, updateCourse, deleteCourse } from "../../api.js";
-import { mountProfile, paintAvatar } from "../../auth.js?v=40";
+import { mountProfile, paintAvatar } from "../../auth.js?v=41";
 import { seedAdmins, listAdmins, loginLog, removeAdmin, isPrivilegedAdmin } from "./admin-db.js";
 
 const content = document.querySelector("#view-content");
@@ -761,6 +761,7 @@ const profile = mountProfile({
   modalRoot,
   notify: toast,
   getUser: () => state.currentUser,
+  onSignOut: signOut,
   onUpdated: updated => {
     const user = state.currentUser || {};
     setUser(updated.name || user.name, user.role || "Admin", updated.email || user.email, updated.avatar !== undefined ? updated.avatar : (user.avatar || ""));

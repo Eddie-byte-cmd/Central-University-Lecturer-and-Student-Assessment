@@ -9,7 +9,7 @@ import {
   getCourses,
   submitSurvey
 } from "./api.js";
-import { mountAuth, mountProfile, paintAvatar } from "./auth.js?v=40";
+import { mountAuth, mountProfile, paintAvatar } from "./auth.js?v=41";
 
 const content = document.querySelector("#view-content");
 const modalRoot = document.querySelector("#modal-root");
@@ -433,6 +433,7 @@ const profile = mountProfile({
   modalRoot,
   notify: toast,
   getUser: () => state.currentUser,
+  onSignOut: signOut,
   onUpdated: updated => {
     const user = state.currentUser || {};
     setUser(
