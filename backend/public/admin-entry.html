@@ -39,6 +39,7 @@
       </section>
     </main>
     <div class="toast-region" id="toast-region" aria-live="polite"></div>
+    <div id="admin-modal-root"></div>
     <script>
       // This is the ADMIN entry page: give it the admin session namespace so a
       // student or lecturer sign-in elsewhere never signs in here.
@@ -72,6 +73,7 @@
       seedAdmins(accountFixtures);
 
       const toastRegion = document.querySelector("#toast-region");
+      const modalRoot = document.querySelector("#admin-modal-root");
       const hint = document.querySelector("#admin-hint");
       const subtitle = document.querySelector("#admin-subtitle");
       const form = document.querySelector("#admin-login-form");
@@ -154,32 +156,53 @@
       });
 
       const forgotButton = document.querySelector("#admin-forgot");
-      forgotButton.addEventListener("click", async () => {
-        const email = String(new FormData(form).get("email") || "").trim();
-        const emailInput = form.querySelector('input[name="email"]');
-        if (!/@central\.edu\.gh$/i.test(email)) {
-          toast("Enter your university email above, then tap “Forgot password”.", "error");
-          if (emailInput) emailInput.focus();
-          return;
-        }
-        if (!hasBackend()) { toast("Resetting a password needs the server. Start the backend and try again.", "error"); return; }
-        forgotButton.disabled = true;
-        try {
-          const result = await requestPasswordReset(email);
-          // The local Auth emulator returns the reset link directly so the flow
-          // is testable without a mailbox; open it so the password can be reset.
-          if (result && result.resetLink) {
-            toast("Opening the password reset link for this local account.");
-            window.open(result.resetLink, "_blank", "noopener");
-          } else {
-            toast(`If ${email} has an account, a password reset link is on its way. Check your inbox.`);
+      forgotButton.addEventListener("click", openReset);
+
+      const closeModal = () => { modalRoot.innerHTML = ""; };
+
+      // Forgot-password popup, matching the student and lecturer portals so the
+      // admin sign-in offers the same reset flow.
+      function openReset() {
+        const current = String(new FormData(form).get("email") || "").trim();
+        const prefill = /@central\.edu\.gh$/i.test(current) ? safe(current) : "";
+        modalRoot.innerHTML = `<div class="modal-backdrop"><section class="evaluation-modal login-modal glass" role="dialog" aria-modal="true"><button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ADMIN ACCESS</div><h2>Reset your password</h2><p class="modal-subtitle">Enter your Central University email and we'll send a secure link to choose a new password.</p><form id="admin-reset-form" class="login-form"><label>University email<input type="email" name="email" required autocomplete="username" value="${prefill}" placeholder="admin@central.edu.gh"></label><button class="button button-primary modal-full-button" type="submit">Send reset link ↗</button><small>You'll receive an email if an account exists for that address.</small></form><button type="button" class="auth-link" data-back>← Back to sign in</button></section></div>`;
+
+        const backdrop = modalRoot.querySelector(".modal-backdrop");
+        backdrop.addEventListener("click", event => { if (event.target === event.currentTarget) closeModal(); });
+        modalRoot.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
+        modalRoot.querySelector("[data-back]").addEventListener("click", closeModal);
+
+        modalRoot.querySelector("#admin-reset-form").addEventListener("submit", async event => {
+          event.preventDefault();
+          const resetForm = event.currentTarget;
+          const resetButton = resetForm.querySelector('button[type="submit"]');
+          const email = String(new FormData(resetForm).get("email") || "").trim();
+          if (!/@central\.edu\.gh$/i.test(email)) { toast("Please use your Central University email address.", "error"); return; }
+          if (!hasBackend()) { toast("Resetting a password needs the server. Start the backend and try again.", "error"); return; }
+          resetButton.disabled = true;
+          try {
+            const result = await requestPasswordReset(email);
+            // The local Auth emulator returns the reset link directly so the flow
+            // is testable without a mailbox; open it so the password can be reset.
+            if (result && result.resetLink) {
+              toast("Opening the password reset link for this local account.");
+              window.open(result.resetLink, "_blank", "noopener");
+            }
+            showResetSent(email);
+          } catch (error) {
+            resetButton.disabled = false;
+            toast(error && error.message ? error.message : "Could not send the reset link. Please try again.", "error");
           }
-        } catch (error) {
-          toast(error && error.message ? error.message : "Could not send the reset link. Please try again.", "error");
-        } finally {
-          forgotButton.disabled = false;
-        }
-      });
+        });
+      }
+
+      function showResetSent(email) {
+        const card = modalRoot.querySelector(".login-modal");
+        if (!card) { closeModal(); return; }
+        card.innerHTML = `<button class="modal-close" data-close aria-label="Close dialog">×</button><div class="modal-kicker">CENTRAL UNIVERSITY · ADMIN ACCESS</div><h2>Check your inbox</h2><p class="modal-subtitle">If an account exists for <strong>${safe(email)}</strong>, we've sent a link to choose a new password. The link expires after a short while, so open it soon.</p><button type="button" class="button button-primary modal-full-button" data-back>← Back to sign in</button>`;
+        card.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
+        card.querySelector("[data-back]").addEventListener("click", closeModal);
+      }
 
       form.addEventListener("submit", async event => {
         event.preventDefault();
